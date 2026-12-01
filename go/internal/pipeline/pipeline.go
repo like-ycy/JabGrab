@@ -94,6 +94,10 @@ type Runner struct {
 	running bool
 	// token 是当前运行代次，每轮开始与结束都自增。
 	token runToken
+	// curPos 是「正在处理的那一条」的 1 基绝对位置（0 表示还没开始）。
+	// state.Index 是可见序号（剔除运行中移除的行后），二者语义不同，
+	// 移除行后重算 Index 必须基于绝对位置，不能拿 Index 自己反推。
+	curPos int
 	// fileIndex 是一轮开始时建的「文件名 → 候选路径列表」索引，
 	// 免得每条任务都扫一遍全部演员目录。同名文件可能有多个（不同演员目录），
 	// 只留第一个的话，先遇到残件就把后面目录里的成品一起藏掉了（GR-04）。
@@ -245,6 +249,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 	items := buildItems(cfg, urls)
 	r.mu.Lock()
+	r.curPos = 0
 	r.state = State{Running: true, Total: len(items), Items: items}
 	st := cloneState(r.state)
 	r.mu.Unlock()
@@ -578,6 +583,7 @@ func (r *Runner) RunOne(ctx context.Context, idx int) error {
 	r.token++
 	tok := r.token
 	r.state.Running = true
+	r.curPos = idx + 1
 	r.state.Index = r.visibleIndexLocked(idx + 1)
 	r.state.Items[idx].Status = StatusPending
 	r.state.Items[idx].Message = ""
@@ -642,13 +648,18 @@ func (r *Runner) RemoveItem(idx int) error {
 		return errors.New("任务不存在")
 	}
 	if r.running {
+		if r.state.Items[idx].Removed {
+			// 已经标记过：幂等返回，免得 Total 被重复扣减。
+			r.mu.Unlock()
+			return nil
+		}
 		if !itemFinished(r.state.Items[idx].Status) {
 			r.mu.Unlock()
 			return errors.New("这一条还在处理中，等它跑完再移除")
 		}
 		r.state.Items[idx].Removed = true
 		r.state.Total--
-		r.state.Index = r.visibleIndexLocked(r.state.Index)
+		r.state.Index = r.visibleIndexLocked(r.curPos)
 		st := cloneState(r.state)
 		r.mu.Unlock()
 		r.emitState(st)
@@ -1278,6 +1289,7 @@ func (r *Runner) updateIndex(tok runToken, idx int) {
 		r.mu.Unlock()
 		return
 	}
+	r.curPos = idx
 	r.state.Index = r.visibleIndexLocked(idx)
 	st := cloneState(r.state)
 	r.mu.Unlock()

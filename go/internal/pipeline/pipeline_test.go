@@ -548,6 +548,7 @@ func TestRemoveItemMarksFinishedRowWhileRunning(t *testing.T) {
 	var got State
 	r := New(config.Default(), Hooks{OnState: func(s State) { got = s }})
 	r.running = true
+	r.curPos = 3 // 当前处理绝对位置第 3 条（下标 2）
 	r.state = State{Running: true, Total: 3, Index: 3, Items: []Item{
 		{URL: "u1", Status: StatusDone},
 		{URL: "u2", Status: StatusDownloading},
@@ -572,6 +573,43 @@ func TestRemoveItemMarksFinishedRowWhileRunning(t *testing.T) {
 	}
 	if !got.Items[0].Removed {
 		t.Fatal("推送的快照里也要带上删除标记")
+	}
+}
+
+// 连续移除多行时进度序号必须始终按绝对位置换算：
+// 拿可见序号（Index）自己反推绝对位置，第二次移除就会算少。
+func TestRemoveItemRunningIndexAfterMultipleRemovals(t *testing.T) {
+	r := New(config.Default(), Hooks{})
+	r.running = true
+	r.curPos = 4 // 正在处理绝对位置第 4 条（下标 3）
+	r.state = State{Running: true, Total: 5, Index: 4, Items: []Item{
+		{URL: "u0", Status: StatusDone},
+		{URL: "u1", Status: StatusDone},
+		{URL: "u2", Status: StatusDone},
+		{URL: "u3", Status: StatusDownloading},
+		{URL: "u4", Status: StatusPending},
+	}}
+
+	if err := r.RemoveItem(0); err != nil {
+		t.Fatalf("移除第 1 行: %v", err)
+	}
+	if err := r.RemoveItem(1); err != nil {
+		t.Fatalf("移除第 2 行: %v", err)
+	}
+	st := r.Snapshot()
+	if st.Index != 2 {
+		t.Fatalf("连续移除后可见序号应为 2（当前第 4 条、前面移掉 2 条）got=%d", st.Index)
+	}
+	if st.Total != 3 {
+		t.Fatalf("总数应为 3 got=%d", st.Total)
+	}
+
+	// 同一条重复移除要幂等，不能再扣一次 Total。
+	if err := r.RemoveItem(0); err != nil {
+		t.Fatalf("重复移除不应报错: %v", err)
+	}
+	if st := r.Snapshot(); st.Total != 3 {
+		t.Fatalf("重复移除后总数不应再变 got=%d", st.Total)
 	}
 }
 
