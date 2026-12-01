@@ -75,9 +75,9 @@ type Hooks struct {
 
 // runToken 标识一轮运行（Run 或单条重试）。
 //
-// 预取协程与节流定时器可能比一轮运行活得更久：停止后立刻开始新队列时，
-// 它们的写入会落到新队列的同一个下标上。所有写状态的入口都带代次，
-// 对不上就丢弃 —— 这比「等它们一定退干净」更可靠，等待只是尽力而为。
+// 节流定时器可能比一轮运行活得更久：停止后立刻开始新队列时，
+// 它的写入会落到新队列的同一个下标上。所有写状态的入口都带代次，
+// 对不上就丢弃 —— 这比「等它一定退干净」更可靠，等待只是尽力而为。
 type runToken uint64
 
 // Runner 持有一次运行的上下文。
@@ -102,8 +102,9 @@ type Runner struct {
 
 	// children 是当前在跑的受管子进程 pid（进程组号）。
 	//
-	// 爬取与下载可能同时各有一个（预取第 N+1 条时正在下第 N 条），所以是集合
-	// 而不是单个字段。「停止」直接照它杀组，不等 ctx 取消经 exec 回调绕一圈：
+	// 爬取与下载严格串行，同一时刻最多只有一个；保留集合是为了停止时的枚举
+	// 与「杀不掉要留日志」的处理不用区分是哪一类进程。
+	// 「停止」直接照它杀组，不等 ctx 取消经 exec 回调绕一圈：
 	// 浏览器与被杀到一半的下载器多活一秒，就多写一秒盘、多留一秒孤儿进程。
 	children map[int]bool
 }
@@ -224,8 +225,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		r.cancel = nil
 		r.state.Running = false
 		st := cloneState(r.state)
-		// 这一轮到此为止：之后任何迟到的写入（没等到收尾的预取协程、
-		// 还没触发的节流定时器）都按代次丢弃，不会写进下一轮的队列。
+		// 这一轮到此为止：之后任何迟到的写入（还没触发的节流定时器）
+		// 都按代次丢弃，不会写进下一轮的队列。
 		r.token++
 		r.mu.Unlock()
 		cancel()
@@ -265,23 +266,9 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 	r.mu.Unlock()
 
-	// 预取深度 1：下载第 N 条时爬第 N+1 条，把开浏览器 + 等页面的时间藏进下载里。
-	// m3u8 地址有时效，不能预取更深；停止时 runCtx 会把两个进程组一起杀掉。
-	var (
-		pending  <-chan scrapeOutcome
-		prefetch sync.WaitGroup
-	)
-	startPrefetch := func(i int) <-chan scrapeOutcome {
-		ch := make(chan scrapeOutcome, 1)
-		prefetch.Add(1)
-		go func() {
-			defer prefetch.Done()
-			res, err := r.scrapePhase(runCtx, t.scr, i, tok)
-			ch <- scrapeOutcome{res: res, err: err}
-		}()
-		return ch
-	}
-
+	// 严格串行：爬完第 N 条、下完第 N 条，才去爬第 N+1 条。
+	// 不预取的原因：下载会把带宽吃满，同时在跑爬取的浏览器会被挤到超时失败；
+	// 爬取本身也不慢，串行换来的是每条都能顺利爬到的确定性。
 	for i := range items {
 		if runCtx.Err() != nil {
 			r.markRemaining(tok, i, StatusCancelled, "已取消")
@@ -289,15 +276,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 		r.updateIndex(tok, i+1)
 
-		var res scraper.Result
-		var serr error
-		if pending != nil {
-			o := <-pending
-			pending = nil
-			res, serr = o.res, o.err
-		} else {
-			res, serr = r.scrapePhase(runCtx, t.scr, i, tok)
-		}
+		res, serr := r.scrapePhase(runCtx, t.scr, i, tok)
 		if serr != nil {
 			if errors.Is(serr, context.Canceled) {
 				r.patch(tok, i, func(it *Item) {
@@ -313,10 +292,6 @@ func (r *Runner) Run(ctx context.Context) error {
 			})
 			r.logf("error", fmt.Sprintf("[%d/%d] %s 失败: %v", i+1, len(items), items[i].URL, serr))
 			continue
-		}
-
-		if i+1 < len(items) && runCtx.Err() == nil {
-			pending = startPrefetch(i + 1)
 		}
 
 		if derr := r.downloadPhase(runCtx, cfg, t, i, res, tok); derr != nil {
@@ -336,33 +311,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 	}
 
-	// 预取协程必须收尾再离开循环：runCtx 已取消，它杀掉进程组后很快返回。
-	// 等待有界，免得「停止」被拖住；真没退干净也不会污染状态——代次已经挡住了。
-	if !waitTimeout(&prefetch, prefetchGrace) {
-		r.logf("warn", "预取任务未在预期时间内退出，已放行；它的写入会按代次丢弃")
-	}
-
 	r.logf("info", "本轮结束")
 	return nil
-}
-
-// prefetchGrace 是停止后等待预取协程收尾的上限。
-const prefetchGrace = 5 * time.Second
-
-// waitTimeout 等 wg 结束，最多等 d；超时返回 false（不会留下后台 goroutine 泄漏，
-// 那个等待协程本身会在 wg 结束时退出）。
-func waitTimeout(wg *sync.WaitGroup, d time.Duration) bool {
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return true
-	case <-time.After(d):
-		return false
-	}
 }
 
 // tools 是一轮运行解析好的三件套（ffmpeg 路径 + 下载器 + 爬取器）。
@@ -403,12 +353,6 @@ func (r *Runner) resolveTools(cfg config.Config) (tools, error) {
 			Log:     func(line string) { r.logf("debug", line) },
 		},
 	}, nil
-}
-
-// scrapeOutcome 是预取协程回传的结果。
-type scrapeOutcome struct {
-	res scraper.Result
-	err error
 }
 
 // scrapePhase 爬取单条并把演员 / 视频名落到任务项上。
