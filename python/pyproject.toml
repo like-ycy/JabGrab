@@ -1,6 +1,6 @@
 [project]
 name = "jab-scrape"
-version = "0.1.0"
+dynamic = ["version"]
 description = "m3u8 爬取 CLI：输入页面 URL，输出 JSON（m3u8 地址 / 标题 / 下载 headers）"
 requires-python = ">=3.10"
 dependencies = [
@@ -14,6 +14,9 @@ jab-scrape = "jab_scrape.__main__:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/jab_scrape/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jab_scrape"]

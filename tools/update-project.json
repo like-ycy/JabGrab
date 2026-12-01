@@ -1,0 +1,14 @@
+{
+  "project": "grabber",
+  "repo": "like-ycy/JabGrab",
+  "slug": "jabgrab",
+  "product": "JabGrab",
+  "exe": "jabgrab",
+  "wrapped": true,
+  "minApp": "0.10.0",
+  "components": {
+    "scraper": "jab-scrape",
+    "dlre": "N_m3u8DL-RE"
+  },
+  "publicKey": "mMnm315hZpVg5hV0GbEJrpo0uqsyutG23AYTA8YL+d8="
+}

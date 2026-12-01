@@ -191,17 +191,7 @@
                     换一个爬取规则也不必重发 App。
                 </p>
                 <div id="componentList" class="component-list"></div>
-                <div class="field">
-                    <label>组件下载源（可选）</label>
-                    <div class="input-row">
-                        <input id="componentMirror" type="text"
-                               placeholder="留空直连 GitHub；可填镜像前缀，如 https://ghproxy.example/" />
-                    </div>
-                    <div class="hint">
-                        填了前缀之后，清单请求与包下载都会走它。必须是 https（本机回环除外）——
-                        否则清单里的校验码和包可以被同一个人同时替换，「校验通过」就不再说明任何事。
-                    </div>
-                </div>
+                <button type="button" onclick="window.openUpdateCenter()">下载源与组件更新</button>
                 <div class="field checkbox-field">
                     <label>
                         <input id="componentsOnDemand" type="checkbox" />
@@ -275,6 +265,7 @@
     <script src="theme.js"></script>
     <script src="pure.js"></script>
     <script src="app.js"></script>
+<script src="/update-center.js" defer></script>
 </body>
 
 </html>

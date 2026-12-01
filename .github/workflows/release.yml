@@ -16,6 +16,10 @@ on:
   # 手动触发只跑构建、不发版，方便先调通流水线
   workflow_dispatch:
 
+concurrency:
+  group: publish-updates
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -85,8 +89,12 @@ jobs:
       - name: 安装 Wails CLI
         shell: bash
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@latest
+          version="$(cd go && go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+          go install "github.com/wailsapp/wails/v2/cmd/wails@${version}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify shared update core
+        run: node tools/verify-update-core.mjs
 
       # 不用仓库里内置的那份：CI 现拉能保证与本文件钉住的 sha256 一致，也就保证
       # 三个平台拿到的是同一个上游构建。仓库里那份只是本地开发时的便利副本。
@@ -296,3 +304,9 @@ jobs:
               --title "JabGrab $GITHUB_REF_NAME" \
               --generate-notes
           fi
+
+      - name: Publish signed update catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node tools/publish-updates.mjs "$GITHUB_REF_NAME"

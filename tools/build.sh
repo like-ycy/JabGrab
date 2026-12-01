@@ -56,24 +56,7 @@ fi
 if [[ "$build_python" == 1 ]]; then
     step "1/4 构建 Python 组件（${PY_BUILD_NAME}）"
     command -v uv >/dev/null 2>&1 || die "未找到 uv。安装：https://docs.astral.sh/uv/"
-    # 只改 __version__ 那一行：文件里通常还有「这个值是注入的、产物自述才是结果」
-    # 之类的说明，整文件覆盖会把它们一起抹掉，下一个人照着空文件改就丢了依据。
-    ver_file="$ROOT/python/src/$PY_PACKAGE/_version.py"
-    if command -v python3 >/dev/null 2>&1 && [[ -f "$ver_file" ]]; then
-        python3 - "$ver_file" "$VERSION" <<'VEREOF'
-import pathlib, re, sys
-path = pathlib.Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-line = f'__version__ = "{sys.argv[2]}"'
-if re.search(r'^__version__ = ".*"$', text, re.M):
-    text = re.sub(r'^__version__ = ".*"$', line, text, count=1, flags=re.M)
-else:
-    text = text.rstrip("\n") + "\n\n" + line + "\n"
-path.write_text(text, encoding="utf-8")
-VEREOF
-    else
-        printf '__version__ = "%s"\n' "$VERSION" > "$ver_file"
-    fi
+    # Python 版本取源码 _version.py，独立于 Go 主程序版本。
     ( cd "$ROOT/python" && uv sync && rm -rf build/pyi &&
         uv run pyinstaller packaging/pyinstaller.spec --noconfirm \
             --distpath build/pyi/dist --workpath build/pyi/work )

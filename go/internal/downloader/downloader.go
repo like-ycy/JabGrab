@@ -20,6 +20,7 @@ import (
 
 	"jabgrab/internal/curlrelay"
 	"jabgrab/internal/proc"
+	"jabgrab/internal/updatecore"
 )
 
 // Progress 是进度条一行解析出的结果。
@@ -73,28 +74,7 @@ var findFFmpeg = FindFFmpeg
 //
 // 查找顺序：PATH → near 指定的目录（如下载器所在目录，便携部署常把两者放一起）
 // → 系统常见目录。
-func FindFFmpeg(near ...string) string {
-	name := "ffmpeg"
-	if runtime.GOOS == "windows" {
-		name = "ffmpeg.exe"
-	}
-	if p, err := exec.LookPath(name); err == nil {
-		return p
-	}
-	dirs := make([]string, 0, len(near)+len(extraBinDirs))
-	dirs = append(dirs, near...)
-	dirs = append(dirs, extraBinDirs...)
-	for _, d := range dirs {
-		if d == "" || d == "." {
-			continue
-		}
-		cand := filepath.Join(d, name)
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			return cand
-		}
-	}
-	return ""
-}
+func FindFFmpeg(near ...string) string { p, _ := updatecore.ResolveTool("ffmpeg", ""); return p }
 
 // childEnv 补全工具路径和无终端环境下下载器需要的 terminfo。
 func childEnv() []string {
@@ -244,7 +224,7 @@ func (o Options) Run(
 	if o.FFmpegPath == "" {
 		return fmt.Errorf("未找到 ffmpeg：N_m3u8DL-RE 启动时强制校验 ffmpeg，" +
 			"请先安装（macOS 可用 brew install ffmpeg，Windows 把 ffmpeg.exe 所在目录加入 PATH，" +
-			"或把 ffmpeg 放在下载器同目录）后重试")
+			"或在设置中选择 ffmpeg 可执行文件）后重试")
 	}
 
 	emit := func(string) {}

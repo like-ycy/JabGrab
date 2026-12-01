@@ -23,6 +23,7 @@ import (
 	"jabgrab/internal/proc"
 	"jabgrab/internal/reveal"
 	"jabgrab/internal/trash"
+	"jabgrab/internal/updatecore"
 	"jabgrab/internal/version"
 )
 
@@ -56,6 +57,10 @@ type BootInfo struct {
 
 // App 是绑定给前端的后端对象。
 type App struct {
+	Updates        *updatecore.Service
+	updateReserved bool
+	starting       bool
+
 	ctx context.Context
 
 	mu        sync.Mutex
@@ -79,7 +84,9 @@ type App struct {
 }
 
 func NewApp() *App {
-	return &App{}
+	a := &App{}
+	a.initUpdates()
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -100,7 +107,6 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	a.components = newComponentService()
-	a.cleanupComponents()
 
 	a.mu.Lock()
 	a.cfg = cfg
@@ -114,6 +120,7 @@ func (a *App) startup(ctx context.Context) {
 		Resolve: a.resolveComponent,
 	})
 	a.mu.Unlock()
+	updatecore.Start(a.Updates)
 }
 
 // emit 把一个事件推给前端。上下文未就绪时静默丢弃：组件安装是异步的，
@@ -126,6 +133,7 @@ func (a *App) emit(event string, payload any) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	updatecore.Close(a.Updates)
 	a.mu.Lock()
 	runner := a.runner
 	a.mu.Unlock()
@@ -293,6 +301,19 @@ func (a *App) OpenSaveDir() error {
 // Start 启动流水线，立即返回，进度通过事件推送。
 func (a *App) Start() error {
 	a.mu.Lock()
+	if a.updateReserved || a.starting {
+		a.mu.Unlock()
+		return errors.New("更新或启动正在进行，请稍候")
+	}
+	a.starting = true
+	started := false
+	defer func() {
+		if !started {
+			a.mu.Lock()
+			a.starting = false
+			a.mu.Unlock()
+		}
+	}()
 	runner := a.runner
 	cfg := a.cfg
 	a.mu.Unlock()
@@ -317,7 +338,9 @@ func (a *App) Start() error {
 		}
 	}
 
+	started = true
 	go func() {
+		defer func() { a.mu.Lock(); a.starting = false; a.mu.Unlock() }()
 		if err := runner.Run(context.Background()); err != nil {
 			runtime.EventsEmit(a.ctx, "pipeline:log", LogLine{
 				Level: "error",

@@ -830,22 +830,7 @@ function renderComponentBanner() {
     banner.classList.remove("hidden");
 }
 
-async function installComponent(name) {
-    if (!api()) return;
-    try {
-        await api().InstallComponent(name);
-        const c = components.find((x) => x.name === name);
-        if (c) {
-            c.installing = true;
-            c.progressDone = 0;
-            c.progressTotal = c.size || 0;
-            renderComponents();
-        }
-    } catch (err) {
-        appendLog({ level: "error", text: "启动下载失败: " + err });
-        toast("启动下载失败: " + err, "error");
-    }
-}
+async function installComponent(name) { await window.openUpdateCenter?.(); }
 
 async function cancelInstall(name) {
     if (!api()) return;

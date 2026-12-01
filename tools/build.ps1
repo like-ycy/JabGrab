@@ -69,23 +69,7 @@ Write-Host "==> 目标：windows/amd64  版本：$Version"
 if ($buildPython) {
     Step "1/4 构建 Python 组件（$PyBuildName）"
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { Die '未找到 uv，安装见 https://docs.astral.sh/uv/' }
-    # 只改 __version__ 那一行，保住文件里的说明（与 build.sh 同责）。
-    $verFile = Join-Path $Root "python\src\$PyPackage\_version.py"
-    if (Test-Path $verFile) {
-        $replaced = $false
-        $lines = Get-Content $verFile | ForEach-Object {
-            if (-not $replaced -and $_ -match '^__version__ = ".*"$') {
-                $replaced = $true
-                "__version__ = `"$Version`""
-            }
-            else { $_ }
-        }
-        if (-not $replaced) { $lines = @($lines) + "__version__ = `"$Version`"" }
-        Set-Content -Path $verFile -Value $lines -Encoding utf8
-    }
-    else {
-        "__version__ = `"$Version`"" | Set-Content -Path $verFile -Encoding utf8
-    }
+    # Python 版本取源码 _version.py，独立于 Go 主程序版本。
     Push-Location (Join-Path $Root 'python')
     try {
         & uv sync

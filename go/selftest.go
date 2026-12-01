@@ -93,13 +93,10 @@ func selfTest() int {
 			if installed {
 				line += "（已装 " + version + "）"
 			}
-			if spec, _, err := svc.specLocal(def); err == nil {
-				line += " 可装 " + spec.Version
-			}
 			fmt.Println(line)
 		}
 	} else {
-		fmt.Println("\n组件目录: 不可用 —", svc.err)
+		fmt.Println("\n组件目录: 不可用")
 	}
 
 	if issues := cfg.Check(); len(issues) > 0 {
