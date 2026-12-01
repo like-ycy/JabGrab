@@ -357,6 +357,7 @@ function rowCells(it, i, running) {
         : '<span class="hint">—</span>';
 
     // 操作合并成一列：成品存在才有播放/文件夹；复制永远可用；
+    // 删除把成品移入回收站并清掉 txt 里的这条 URL，只在停着的时候给；
     // 重试只给失败/取消的行，移除只在停着的时候给（运行中动队列会和后端对不上）。
     const acts = [];
     if (it.path) {
@@ -364,6 +365,10 @@ function rowCells(it, i, running) {
             title="播放 ${escapeHtml(it.path)}">播放</button>`);
         acts.push(`<button class="mini reveal-btn" data-action="reveal" data-path="${escapeHtml(it.path)}"
             title="打开 ${escapeHtml(dirName(it.path))}">文件夹</button>`);
+        if (!running) {
+            acts.push(`<button class="mini ghost danger-text" data-action="delete" data-idx="${i}"
+                title="成品移入回收站，并从 txt 清单删除这条 URL">删除</button>`);
+        }
     }
     acts.push(`<button class="mini ghost" data-action="copy" data-url="${escapeHtml(it.url || "")}"
         title="复制这条 URL">复制</button>`);
@@ -433,6 +438,9 @@ function bindTaskActions() {
             case "remove":
                 removeTask(Number(btn.dataset.idx));
                 break;
+            case "delete":
+                deleteTask(Number(btn.dataset.idx));
+                break;
         }
     });
 }
@@ -498,6 +506,38 @@ async function removeTask(idx) {
         appendLog({ level: "info", text: `已从队列移除：${(it && it.url) || idx + 1}` });
     } catch (err) {
         appendLog({ level: "error", text: "移除失败: " + err });
+        toast(String(err), "error");
+    }
+}
+
+// 删除是真正动用户文件的操作：成品进回收站、txt 里的 URL 删掉，先确认再动手。
+async function deleteTask(idx) {
+    if (!api()) return;
+    const it = (lastState.items || [])[idx];
+    if (!it) return;
+    const name = it.name || baseName(it.path || "");
+    const ok = await confirmDialog({
+        title: "删除这一条",
+        text:
+            `将把「${name}」的成品移入系统回收站，并从 txt 清单里删除这条 URL。\n` +
+            "回收站里的文件还能还原；清单会先备份到配置目录（txt.bak）。",
+        okText: "删除",
+        danger: true,
+    });
+    if (!ok) return;
+    try {
+        const res = (await api().DeleteTask(idx)) || {};
+        const parts = [];
+        parts.push(res.trashed ? "成品已移入回收站" : "本地已没有成品文件");
+        if (res.path) {
+            parts.push(res.removed ? `已从清单删除这条 URL（剩 ${res.kept} 条）` : "清单里已没有这条 URL");
+        } else {
+            parts.push("未配置 txt，未改动清单");
+        }
+        appendLog({ level: "info", text: `已删除 ${it.url || name}：${parts.join("；")}` });
+        toast(res.trashed ? "已删除并移入回收站" : "已删除", "ok");
+    } catch (err) {
+        appendLog({ level: "error", text: "删除失败: " + err });
         toast(String(err), "error");
     }
 }

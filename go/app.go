@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"jabgrab/internal/player"
 	"jabgrab/internal/proc"
 	"jabgrab/internal/reveal"
+	"jabgrab/internal/trash"
 	"jabgrab/internal/version"
 )
 
@@ -420,6 +422,88 @@ func (a *App) RemoveTask(idx int) error {
 		return errors.New("应用尚未初始化")
 	}
 	return runner.RemoveItem(idx)
+}
+
+// DeleteResult 是删除单条任务的结果，回给前端写日志。
+type DeleteResult struct {
+	// Trashed 表示成品确实进了回收站；文件早已不在时为 false（其余步骤照做）。
+	Trashed bool `json:"trashed"`
+	// Removed / Kept 是 txt 里删掉的 URL 行数与剩余行数；没配置 txt 时都是 0。
+	Removed int `json:"removed"`
+	Kept    int `json:"kept"`
+	// Path 是被改写的 txt 路径，未配置时为空。
+	Path string `json:"path"`
+}
+
+// DeleteTask 彻底删除一条已下好的任务：成品移入系统回收站，URL 从 txt 与队列里移除。
+//
+// 顺序有讲究：先动回收站——它最可能失败（权限、文件被占用、自动化授权），
+// 失败时 txt 与队列原样保留，用户重试一次即可。txt 清理失败时文件已经进回收站，
+// 没法回滚，只能如实报错，并把队列行照常移掉，免得列表里留一行打不开的幽灵。
+func (a *App) DeleteTask(idx int) (DeleteResult, error) {
+	a.mu.Lock()
+	runner := a.runner
+	cfg := a.cfg
+	a.mu.Unlock()
+
+	if runner == nil {
+		return DeleteResult{}, errors.New("应用尚未初始化")
+	}
+	// 运行中队列还在按顺序推进，抽掉一行会让进度与下标对不上。
+	if runner.Running() {
+		return DeleteResult{}, errors.New("任务正在运行，请先停止再删除")
+	}
+
+	st := runner.Snapshot()
+	if idx < 0 || idx >= len(st.Items) {
+		return DeleteResult{}, errors.New("任务不存在")
+	}
+	it := st.Items[idx]
+	if strings.TrimSpace(it.Path) == "" {
+		return DeleteResult{}, errors.New("这一行还没有下载好的成品，无法删除")
+	}
+
+	res := DeleteResult{}
+	// 文件可能已被用户手动删掉：那就不必再进回收站，后面照常清理清单与队列。
+	if _, err := os.Stat(it.Path); err == nil {
+		if terr := trash.Move(it.Path); terr != nil {
+			return res, terr
+		}
+		res.Trashed = true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return res, fmt.Errorf("检查成品文件失败: %w", err)
+	}
+
+	if strings.TrimSpace(cfg.TxtPath) != "" && strings.TrimSpace(it.URL) != "" {
+		if backup, berr := backupTxt(cfg.TxtPath); berr != nil {
+			a.emit("pipeline:log", LogLine{Level: "warn", Text: "删除前备份 txt 失败（继续删除）: " + berr.Error()})
+		} else if backup != "" {
+			a.emit("pipeline:log", LogLine{Level: "debug", Text: "删除前已备份清单到 " + backup})
+		}
+		pr, perr := pipeline.PruneURLs(cfg.TxtPath, []string{it.URL})
+		res.Removed, res.Kept, res.Path = pr.Removed, pr.Kept, pr.Path
+		if perr != nil {
+			if rerr := runner.RemoveItem(idx); rerr != nil {
+				perr = errors.Join(perr, rerr)
+			}
+			if res.Trashed {
+				return res, fmt.Errorf("视频已移入回收站，但从 txt 清理 URL 失败: %w", perr)
+			}
+			return res, perr
+		}
+	}
+
+	if err := runner.RemoveItem(idx); err != nil {
+		// 走到这里时成品与 txt 都已处理，只剩队列行没摘掉（多半是刚好有单条重试开始了）。
+		switch {
+		case res.Trashed:
+			return res, fmt.Errorf("成品已移入回收站，但从队列移除这一行失败: %w", err)
+		case res.Removed > 0:
+			return res, fmt.Errorf("已从 txt 删除该 URL，但从队列移除这一行失败: %w", err)
+		}
+		return res, err
+	}
+	return res, nil
 }
 
 // backupTxt 把 txt 原样复制到配置目录的 txt.bak。
