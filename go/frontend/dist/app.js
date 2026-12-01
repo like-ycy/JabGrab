@@ -400,9 +400,18 @@ function rowCells(it, i, running) {
 
 function setOverallSegments(okPct, badPct, curPct) {
     const clamp = (v) => Math.max(0, Math.min(100, v)).toFixed(2) + "%";
-    el("segOk").style.width = clamp(okPct);
-    el("segBad").style.width = clamp(badPct);
-    el("segCur").style.width = clamp(curPct);
+    const ok = el("segOk");
+    const bad = el("segBad");
+    const cur = el("segCur");
+    ok.style.width = clamp(okPct);
+    bad.style.width = clamp(badPct);
+    cur.style.width = clamp(curPct);
+    // 交界渐变只连向「确实存在」的下一段，避免凭空多出一截颜色。
+    const hasBad = badPct > 0;
+    const hasCur = curPct > 0;
+    ok.classList.toggle("to-bad", hasBad);
+    ok.classList.toggle("to-cur", !hasBad && hasCur);
+    bad.classList.toggle("to-cur", hasCur);
 }
 
 function setRunning(running) {

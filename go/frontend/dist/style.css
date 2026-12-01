@@ -406,6 +406,8 @@ summary:focus-visible {
 /* 总体进度三段式：成功绿 / 失败红 / 当前蓝，一眼看出整轮的健康度 */
 .bar.segmented {
     display: flex;
+    /* 相邻色段的交界处用一小段渐变过渡：红段夹在绿蓝之间时，硬边界会让它像一块凸起的色块 */
+    --seg-feather: 10px;
 }
 
 .bar.segmented>i {
@@ -423,6 +425,29 @@ summary:focus-visible {
 
 .bar.segmented .seg-cur {
     background: var(--color-primary);
+}
+
+/* 只有下一段确实存在（宽度 > 0）时才给本段末端渐变到下一段颜色，
+   否则会凭空多出一截下一段的颜色。渐变锚定在段尾，宽度动画时始终贴着交界走。 */
+.bar.segmented .seg-ok.to-bad {
+    background: linear-gradient(to right,
+            var(--color-success) 0,
+            var(--color-success) calc(100% - var(--seg-feather)),
+            var(--color-danger) 100%);
+}
+
+.bar.segmented .seg-ok.to-cur {
+    background: linear-gradient(to right,
+            var(--color-success) 0,
+            var(--color-success) calc(100% - var(--seg-feather)),
+            var(--color-primary) 100%);
+}
+
+.bar.segmented .seg-bad.to-cur {
+    background: linear-gradient(to right,
+            var(--color-danger) 0,
+            var(--color-danger) calc(100% - var(--seg-feather)),
+            var(--color-primary) 100%);
 }
 
 .bar.small {
