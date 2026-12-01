@@ -1021,6 +1021,15 @@ type doneRecord struct {
 	At   string `json:"at"`
 }
 
+// RemoveDoneRecord 删除成品旁的完成记录。成品已经不在了，记录留着只会变成垃圾；
+// 记录本身不存在不算错。
+func RemoveDoneRecord(videoPath string) error {
+	if err := os.Remove(doneRecordPath(videoPath)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // writeDoneRecord 写完成记录，原子落盘。
 //
 // 调用方必须把它当成「本次是否成功」的一部分：写不进去就让这一条保持失败，

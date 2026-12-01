@@ -473,6 +473,10 @@ func (a *App) DeleteTask(idx int) (DeleteResult, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return res, fmt.Errorf("检查成品文件失败: %w", err)
 	}
+	// 成品旁的完成记录跟着清掉；它删不掉不影响视频已进回收站的事实，warn 后继续。
+	if derr := pipeline.RemoveDoneRecord(it.Path); derr != nil {
+		a.emit("pipeline:log", LogLine{Level: "warn", Text: "清理完成记录失败（不影响删除）: " + derr.Error()})
+	}
 
 	if strings.TrimSpace(cfg.TxtPath) != "" && strings.TrimSpace(it.URL) != "" {
 		if backup, berr := backupTxt(cfg.TxtPath); berr != nil {
