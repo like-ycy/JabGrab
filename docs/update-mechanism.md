@@ -27,7 +27,7 @@ Windows amd64、macOS arm64、macOS amd64 是当前正式发布矩阵。手动�
 
 ## 代码维护
 
-`media-dedupe/go/internal/updatecore` 是公共核心维护源；每仓保留同一份源码，避免仓库间构建依赖。修改后在 media-dedupe 执行 `node tools/sync-update-core.mjs`，同步其他三个同级仓库。`tools/update-core.lock.json` 记录文件摘要，`node tools/verify-update-core.mjs` 在构建前检测漂移。公共更新界面同样由同步脚本维护。
+`media-dedupe/go/internal/updatecore` 是公共核心维护源；每仓保留同一份源码，避免仓库间构建依赖。修改后在 media-dedupe 执行 `node tools/sync-update-core.mjs`，同步其他三个同级仓库。`tools/update-core.lock.json` 记录文件摘要，`node tools/verify-update-core.mjs` 在构建前检测漂移。源码校验统一 LF/CRLF 换行，避免 Windows checkout 误报；下载包的 SHA-256 始终校验原始字节。公共更新界面同样由同步脚本维护。
 
 各应用的 `updates.go` 只负责项目和组件描述、实际路径、任务占用、配置与 Wails 回调。原来的主程序下载器、混合项目清单下载流程已经由公共核心接管。原组件包仍用于读取历史安装记录和构建旧版兼容清单，不再是新客户端的下载入口。
 
