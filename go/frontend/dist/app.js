@@ -13,6 +13,9 @@ const STATUS_TEXT = {
     cancelled: "已取消",
 };
 
+// 已有终态的行：运行中也能安全地从队列里移掉（后端只打标记，收尾时剔除）。
+const FINISHED_STATUS = new Set(["done", "skipped", "failed", "cancelled"]);
+
 const el = (id) => document.getElementById(id);
 
 // 纯函数与 node:test 共用一份实现（见 pure.js）
@@ -264,7 +267,13 @@ function renderState(s) {
     if (!s) return;
     lastState = s;
 
-    const items = s.items || [];
+    const items = [];
+    const idxs = [];
+    (s.items || []).forEach((it, i) => {
+        if (it.removed) return;
+        items.push(it);
+        idxs.push(i);
+    });
     const body = el("taskBody");
     const running = !!s.running;
 
@@ -288,7 +297,7 @@ function renderState(s) {
     const sameRows =
         urls.length === rowUrls.length && urls.every((u, i) => u === rowUrls[i]);
     if (!sameRows) {
-        body.innerHTML = items.map((it, i) => rowHtml(it, i, running)).join("");
+        body.innerHTML = items.map((it, i) => rowHtml(it, idxs[i], i, running)).join("");
         rowSigs = items.map((it) => rowSig(it, running));
     } else {
         const rows = body.children;
@@ -297,7 +306,7 @@ function renderState(s) {
             if (sig === rowSigs[i]) return;
             rowSigs[i] = sig;
             rows[i].className = it.status === "failed" ? "row-failed" : "";
-            rows[i].innerHTML = rowCells(it, i, running);
+            rows[i].innerHTML = rowCells(it, idxs[i], i, running);
         });
     }
     rowUrls = urls;
@@ -320,12 +329,13 @@ function renderState(s) {
     }
 }
 
-function rowHtml(it, i, running) {
+function rowHtml(it, i, pos, running) {
     const cls = it.status === "failed" ? ' class="row-failed"' : "";
-    return `<tr${cls}>${rowCells(it, i, running)}</tr>`;
+    return `<tr${cls}>${rowCells(it, i, pos, running)}</tr>`;
 }
 
-function rowCells(it, i, running) {
+// i 是后端队列里的真实下标（操作回调要用），pos 是当前可见顺序（只用来显示序号）。
+function rowCells(it, i, pos, running) {
     const st = it.status || "pending";
     const pct = Math.min(100, Number(it.percent || 0));
     const msg = it.message || "";
@@ -358,7 +368,8 @@ function rowCells(it, i, running) {
 
     // 操作合并成一列：成品存在才有播放/文件夹；复制永远可用；
     // 删除把成品移入回收站并清掉 txt 里的这条 URL，只在停着的时候给；
-    // 重试只给失败/取消的行，移除只在停着的时候给（运行中动队列会和后端对不上）。
+    // 重试只给失败/取消的行；移除在停着的时候给，运行中则只给已经有终态的行
+    // （后端给这一行打删除标记，本轮结束后统一剔除，不会打乱正在推进的下标）。
     const acts = [];
     if (it.path) {
         acts.push(`<button class="mini play-btn" data-action="play" data-path="${escapeHtml(it.path)}"
@@ -375,13 +386,13 @@ function rowCells(it, i, running) {
     if (!running && (st === "failed" || st === "cancelled")) {
         acts.push(`<button class="mini" data-action="retry" data-idx="${i}" title="只重试这一条">重试</button>`);
     }
-    if (!running) {
+    if (!running || FINISHED_STATUS.has(st)) {
         acts.push(`<button class="mini ghost danger-text" data-action="remove" data-idx="${i}"
             title="从队列移除（不改 txt 文件）">移除</button>`);
     }
 
     return `
-        <td class="col-idx">${i + 1}</td>
+        <td class="col-idx">${pos + 1}</td>
         <td class="cell-name">
             <div class="name">${escapeHtml(it.name || "—")}</div>
             <div class="url" title="${escapeHtml(it.url || "")}">${escapeHtml(it.url || "")}</div>

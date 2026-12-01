@@ -437,6 +437,7 @@ func (a *App) RetryTask(idx int) error {
 }
 
 // RemoveTask 把一条任务从本轮队列里移除（不动 txt）。
+// 运行中只允许移除已经跑完的行，队列在收尾时统一剔除。
 func (a *App) RemoveTask(idx int) error {
 	a.mu.Lock()
 	runner := a.runner

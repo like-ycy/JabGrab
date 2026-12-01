@@ -583,9 +583,11 @@ body.resizing * {
     text-align: right;
 }
 
-/* 操作列：播放 / 文件夹 / 复制 / 重试 / 移除，宽度固定避免状态刷新时列表左右跳 */
+/* 操作列：播放 / 文件夹 / 删除 / 复制 / 重试 / 移除，最多同时出现 5 个。
+   宽度按最宽的一排固定，避免状态刷新时列表左右跳；原先 200px 装不下 5 个按钮，
+   溢出会盖住左边的播放按钮。 */
 .col-actions {
-    width: 200px;
+    width: 240px;
     text-align: right;
 }
 
@@ -597,7 +599,7 @@ body.resizing * {
 }
 
 button.mini {
-    padding: 2px 7px;
+    padding: 2px 6px;
     font-size: 11px;
     border-radius: var(--radius-control);
     white-space: nowrap;

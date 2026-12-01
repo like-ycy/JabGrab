@@ -543,6 +543,88 @@ func TestResetRejectedWhileRunning(t *testing.T) {
 	}
 }
 
+// 运行中移除已经跑完的行：只打删除标记，不抽行，免得后续下标整体前移。
+func TestRemoveItemMarksFinishedRowWhileRunning(t *testing.T) {
+	var got State
+	r := New(config.Default(), Hooks{OnState: func(s State) { got = s }})
+	r.running = true
+	r.state = State{Running: true, Total: 3, Index: 3, Items: []Item{
+		{URL: "u1", Status: StatusDone},
+		{URL: "u2", Status: StatusDownloading},
+		{URL: "u3", Status: StatusPending},
+	}}
+
+	if err := r.RemoveItem(0); err != nil {
+		t.Fatalf("运行中应允许移除已完成的行: %v", err)
+	}
+	st := r.Snapshot()
+	if len(st.Items) != 3 {
+		t.Fatalf("运行中不应立刻抽行，否则下标会错位: %+v", st.Items)
+	}
+	if !st.Items[0].Removed {
+		t.Fatal("应给这一行打上删除标记")
+	}
+	if st.Total != 2 {
+		t.Fatalf("总数应扣掉被移除的一行 got=%d", st.Total)
+	}
+	if st.Index != 2 {
+		t.Fatalf("进度序号应按可见行换算 got=%d", st.Index)
+	}
+	if !got.Items[0].Removed {
+		t.Fatal("推送的快照里也要带上删除标记")
+	}
+}
+
+// 正在爬取 / 下载的那一行不能移除：抽掉它等于打断流水线自己。
+func TestRemoveItemRejectsActiveRowWhileRunning(t *testing.T) {
+	for _, s := range []Status{StatusScraping, StatusDownloading, StatusPending} {
+		r := New(config.Default(), Hooks{})
+		r.running = true
+		r.state = State{Running: true, Total: 1, Items: []Item{{URL: "u", Status: s}}}
+		if err := r.RemoveItem(0); err == nil {
+			t.Fatalf("%s 状态不应允许移除", s)
+		}
+	}
+}
+
+// 停着的时候还是直接抽行，列表立刻变短。
+func TestRemoveItemSplicesWhenIdle(t *testing.T) {
+	r := New(config.Default(), Hooks{})
+	r.state = State{Total: 3, Items: []Item{
+		{URL: "u1"}, {URL: "u2"}, {URL: "u3"},
+	}}
+
+	if err := r.RemoveItem(1); err != nil {
+		t.Fatalf("不该报错: %v", err)
+	}
+	st := r.Snapshot()
+	if len(st.Items) != 2 || st.Total != 2 {
+		t.Fatalf("应立刻抽掉这一行: %+v", st)
+	}
+	if st.Items[1].URL != "u3" {
+		t.Fatalf("抽行后顺序不对: %+v", st.Items)
+	}
+}
+
+// 本轮收尾时把运行中打下的删除标记统一剔除。
+func TestCompactRemovedDropsMarkedRows(t *testing.T) {
+	r := New(config.Default(), Hooks{})
+	r.state = State{Total: 3, Index: 3, Items: []Item{
+		{URL: "u1", Removed: true},
+		{URL: "u2"},
+		{URL: "u3", Status: StatusDone, Removed: true},
+	}}
+
+	r.compactRemovedLocked()
+	st := r.Snapshot()
+	if len(st.Items) != 1 || st.Items[0].URL != "u2" {
+		t.Fatalf("应只留下未标记的行: %+v", st.Items)
+	}
+	if st.Total != 1 || st.Index != 1 {
+		t.Fatalf("总数与进度序号应跟着收拢 got total=%d index=%d", st.Total, st.Index)
+	}
+}
+
 // 下载前就存在的文件不能被当成「这次写的」——否则上次中断留下的残件
 // 会被这次的成功判定认领（GR-01 的另一半）。
 func TestProducedVideoOnlyAcceptsFreshWrites(t *testing.T) {

@@ -54,6 +54,10 @@ type Item struct {
 	// Path 是成品视频的绝对路径，只在「完成」与「已存在」时有值。
 	// 前端据此决定要不要给这一行放播放按钮；真正启动播放器的是上层。
 	Path string `json:"path"`
+	// Removed 是运行中打下的删除标记：直接抽行会让后续下标整体前移，
+	// 正在跑的那条的状态就写到别人身上了。前端按它跳过这一行，
+	// 本轮结束后再真正剔除。
+	Removed bool `json:"removed"`
 }
 
 // State 是推给前端的完整快照。
@@ -224,6 +228,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		r.running = false
 		r.cancel = nil
 		r.state.Running = false
+		r.compactRemovedLocked()
 		st := cloneState(r.state)
 		// 这一轮到此为止：之后任何迟到的写入（还没触发的节流定时器）
 		// 都按代次丢弃，不会写进下一轮的队列。
@@ -573,7 +578,7 @@ func (r *Runner) RunOne(ctx context.Context, idx int) error {
 	r.token++
 	tok := r.token
 	r.state.Running = true
-	r.state.Index = idx + 1
+	r.state.Index = r.visibleIndexLocked(idx + 1)
 	r.state.Items[idx].Status = StatusPending
 	r.state.Items[idx].Message = ""
 	r.state.Items[idx].Percent = 0
@@ -588,6 +593,7 @@ func (r *Runner) RunOne(ctx context.Context, idx int) error {
 		r.running = false
 		r.cancel = nil
 		r.state.Running = false
+		r.compactRemovedLocked()
 		st := cloneState(r.state)
 		r.token++
 		r.mu.Unlock()
@@ -624,16 +630,29 @@ func (r *Runner) RunOne(ctx context.Context, idx int) error {
 	return nil
 }
 
-// RemoveItem 把一条任务从本轮队列里移除（不动 txt）。运行中不允许。
+// RemoveItem 把一条任务从本轮队列里移除（不动 txt）。
+//
+// 运行中也允许移除已经跑完的行（完成 / 已存在 / 失败 / 取消），但只打删除标记，
+// 不立刻抽行：队列是按顺序推进的，抽掉一行会让后面的下标整体前移，正在跑的那条
+// 的状态就写到了别人身上。标记的行前端立即不再显示，本轮结束时统一剔除。
 func (r *Runner) RemoveItem(idx int) error {
 	r.mu.Lock()
-	if r.running {
-		r.mu.Unlock()
-		return errors.New("任务正在运行，请先停止")
-	}
 	if idx < 0 || idx >= len(r.state.Items) {
 		r.mu.Unlock()
 		return errors.New("任务不存在")
+	}
+	if r.running {
+		if !itemFinished(r.state.Items[idx].Status) {
+			r.mu.Unlock()
+			return errors.New("这一条还在处理中，等它跑完再移除")
+		}
+		r.state.Items[idx].Removed = true
+		r.state.Total--
+		r.state.Index = r.visibleIndexLocked(r.state.Index)
+		st := cloneState(r.state)
+		r.mu.Unlock()
+		r.emitState(st)
+		return nil
 	}
 	r.state.Items = append(r.state.Items[:idx], r.state.Items[idx+1:]...)
 	r.state.Total = len(r.state.Items)
@@ -644,6 +663,41 @@ func (r *Runner) RemoveItem(idx int) error {
 	r.mu.Unlock()
 	r.emitState(st)
 	return nil
+}
+
+// itemFinished 报告这一条是否已经有终态（运行中可以直接从队列里移除）。
+func itemFinished(s Status) bool {
+	switch s {
+	case StatusDone, StatusSkipped, StatusFailed, StatusCancelled:
+		return true
+	}
+	return false
+}
+
+// visibleIndexLocked 把 1 基的绝对位置换算成不含已移除行的序号。
+func (r *Runner) visibleIndexLocked(pos int) int {
+	n := 0
+	for i := 0; i < pos && i < len(r.state.Items); i++ {
+		if !r.state.Items[i].Removed {
+			n++
+		}
+	}
+	return n
+}
+
+// compactRemovedLocked 剔除运行中打下的删除标记，本轮收尾时调用。
+func (r *Runner) compactRemovedLocked() {
+	kept := r.state.Items[:0]
+	for _, it := range r.state.Items {
+		if !it.Removed {
+			kept = append(kept, it)
+		}
+	}
+	r.state.Items = kept
+	r.state.Total = len(kept)
+	if r.state.Index > r.state.Total {
+		r.state.Index = r.state.Total
+	}
 }
 
 // dropPlainVideo 删除与 -C/-U 新版同名的普通版旧文件。
@@ -1224,7 +1278,7 @@ func (r *Runner) updateIndex(tok runToken, idx int) {
 		r.mu.Unlock()
 		return
 	}
-	r.state.Index = idx
+	r.state.Index = r.visibleIndexLocked(idx)
 	st := cloneState(r.state)
 	r.mu.Unlock()
 	r.stopPendingEmit()
