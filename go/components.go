@@ -134,7 +134,7 @@ func (a *App) InstallComponent(name string) error {
 }
 func (a *App) RemoveComponent(name string) error {
 	if a.Updates != nil && a.Updates.Managed(name).Path != "" {
-		return errors.New("当前组件由更新中心管理，请使用更新或外部路径配置")
+		return errors.New("当前组件由程序自动管理，请使用更新或外部路径配置")
 	}
 	if _, ok := findComponentDef(name); !ok {
 		return fmt.Errorf("未知组件：%s", name)

@@ -4,51 +4,162 @@
   const root = host.attachShadow({ mode: 'open' });
   document.body.append(host);
   root.innerHTML = `<style>
-  :host{font:14px system-ui,-apple-system,sans-serif;color:#202734;--accent:#2563eb}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #d6dce7;border-radius:8px;padding:8px 12px;background:#fff;color:inherit}button:hover{background:#f0f5ff}button:disabled{opacity:.45;cursor:default}.launcher{position:fixed;right:18px;bottom:16px;z-index:900;background:#fff;box-shadow:0 2px 14px #0002}.badge{color:var(--accent)}dialog{border:1px solid #d6dce7;border-radius:16px;width:min(780px,88vw);max-height:85vh;padding:0;color:inherit;box-shadow:0 20px 80px #0004}dialog::backdrop{background:#0f172a66}header{position:sticky;top:0;z-index:2;background:inherit;display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid #e5e7eb}h2{font-size:20px;margin:0}main{padding:20px 24px;overflow:auto}.bar,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bar{margin-bottom:16px}select,input[type=text]{padding:8px;border:1px solid #d6dce7;border-radius:7px;min-width:0}input[type=text]{flex:1}.card{border:1px solid #e1e6ee;border-radius:10px;padding:14px;margin:10px 0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.name{font-weight:600}.meta{color:#64748b;font-size:12px;margin:7px 0;overflow-wrap:anywhere}.error{color:#b42318;white-space:pre-wrap}.notice{color:#52627a;line-height:1.7}.primary{color:#fff;background:var(--accent);border-color:var(--accent)}.primary:hover{background:#1d4ed8}progress{width:100%;height:8px;margin-top:8px}details{margin-top:8px}pre{white-space:pre-wrap;font:inherit;max-height:160px;overflow:auto}.tools{margin-top:24px;padding-top:18px;border-top:1px solid #e5e7eb}.tools h3{margin:0}.path{width:100%;box-sizing:border-box}.pathrow{display:flex;gap:6px;margin:8px 0}.status{font-size:12px;color:#2563eb}.footer{margin-top:16px}a{color:#2563eb}.hidden{display:none}
-  @media(prefers-color-scheme:dark){:host{color:#e2e8f0}dialog,.launcher,button{background:#192232;color:#e2e8f0;border-color:#3a4658}input,select{background:#111827;color:#e2e8f0}.card{border-color:#3a4658}.meta,.notice{color:#a4b2c6}button:hover{background:#25344c}.error{color:#fda29b}}
-  </style><button class="launcher">更新中心 <span class="badge"></span></button><dialog><header><h2>更新中心</h2><button class="close">关闭</button></header><main><div class="bar"><label>下载源 <select id="mode"><option value="direct">GitHub 直连</option><option value="mirror">镜像加速</option><option value="custom">自定义镜像</option></select></label><input id="mirror" type="text" placeholder="https://mirror.example/" aria-label="自定义镜像前缀"><button id="source">保存来源</button><button id="check">检查更新</button></div><div class="meta" id="checked"></div><div role="status" class="error" id="error"></div><div id="items"></div><div class="actions footer"><button class="primary" id="download">下载所选</button><button id="apply">应用所选更新</button><button id="cancel">取消下载 / 等待</button></div><p class="notice">主程序更新需要重启。组件可单独更新；有任务运行时先等待任务结束，再应用更新。</p><section class="tools"><h3>外部工具</h3><p class="notice">默认检测系统 PATH。未找到时，请安装 FFmpeg 并将 bin 目录加入 PATH，或选择可执行文件。手动路径优先；清空可恢复自动检测。修改系统 PATH 后请重启应用。</p><div id="tools"></div><button id="detect">重新检测</button><span class="meta"> FFmpeg / ffprobe 由你自行安装和维护。</span></section></main></dialog>`;
+  :host{font:14px system-ui,-apple-system,sans-serif;color:#202734;--accent:#2563eb}
+  button{font:inherit;cursor:pointer;border:1px solid #d6dce7;border-radius:8px;padding:8px 14px;background:#fff;color:inherit}
+  button:hover{background:#f0f5ff}button:disabled{opacity:.45;cursor:default}
+  dialog{border:1px solid #d6dce7;border-radius:16px;width:min(640px,90vw);max-height:85vh;padding:0;color:inherit;box-shadow:0 20px 80px #0004}
+  dialog::backdrop{background:#0f172a66}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px;border-bottom:1px solid #e5e7eb}
+  h2{font-size:18px;margin:0}main{padding:18px 22px;overflow:auto}
+  .item{border:1px solid #e1e6ee;border-radius:10px;padding:12px 14px;margin:10px 0}
+  .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .name{font-weight:600}.meta{color:#64748b;font-size:12px;margin-top:6px;overflow-wrap:anywhere}
+  .notes{color:#52627a;font-size:12px;margin-top:8px;white-space:pre-wrap;max-height:120px;overflow:auto}
+  .error{color:#b42318;white-space:pre-wrap;margin-top:10px}.ok{color:#067647;margin-top:10px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .primary{color:#fff;background:var(--accent);border-color:var(--accent)}.primary:hover{background:#1d4ed8}
+  progress{width:100%;height:8px;margin-top:8px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 8px 30px #0004;z-index:1000;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  @media(prefers-color-scheme:dark){:host{color:#e2e8f0}dialog,button{background:#192232;color:#e2e8f0;border-color:#3a4658}.item{border-color:#3a4658}.meta,.notes{color:#a4b2c6}button:hover{background:#25344c}.error{color:#fda29b}.ok{color:#75e0a7}}
+  </style><dialog><header><h2>软件更新</h2><button id="later">稍后</button></header><main><div id="list"></div><div class="error" id="error"></div><div class="ok" id="ok"></div><div class="actions"><button class="primary" id="direct">直接更新</button><button id="mirror">镜像更新</button><button id="page">打开发布页下载</button><button id="cancel">取消下载</button></div></main></dialog><div class="toast" id="toast"></div>`;
   const $ = s => root.querySelector(s);
   const api = () => window.go?.updatecore?.Service;
   const dialog = $('dialog');
-  let current, initialized = false, selected = new Set(), actionError = '', lastRender = '';
-  const expanded = new Set();
-  const stateNames = {unknown:'尚未检查',current:'已是最新',available:'可更新 / 安装',unavailable:'暂无兼容版本',downloading:'正在下载',ready:'等待应用',waiting:'等待任务结束',failed:'失败',installed:'更新成功',restarting:'正在重启'};
+  const labels = {available: '可更新', downloading: '正在下载', ready: '准备应用', waiting: '等待任务结束', failed: '失败', installed: '更新成功', restarting: '正在重启'};
+  let state = null, focus = new Set(), error = '', ok = '', busy = false, toastTimer = 0;
+  const dismissed = new Set();
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
   const text = (el, value) => { el.textContent = value || ''; };
-  async function run(fn) { actionError='';try {await fn();} catch(e){actionError=String(e);}await refresh(); }
-  function chosen(){return [...selected]}
-  function render(s) {
-    const signature=JSON.stringify([s,actionError]);if(signature===lastRender)return;lastRender=signature;
-    current=s;
-    if(!initialized){$('#mode').value=s.source.mode||'direct';$('#mirror').value=s.source.mirror||'';initialized=true;}
-    $('#mirror').classList.toggle('hidden',$('#mode').value!=='custom');
-    text($('#checked'),s.checked?'上次检查：'+new Date(s.checked).toLocaleString():'尚未成功检查更新');
-    text($('#error'),actionError||s.error||'');
-    text($('.badge'),s.items.some(x=>x.state==='available')?'●':'');
-    const list=$('#items');list.replaceChildren();
-    for(const item of s.items){
-      const card=document.createElement('div');card.className='card';
-      const row=document.createElement('div');row.className='row';
-      const label=document.createElement('label');label.className='name';
-      const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label',item.label);check.checked=selected.has(item.id);check.disabled=s.busy||item.state==='unavailable'||item.state==='unknown';check.onchange=()=>{check.checked?selected.add(item.id):selected.delete(item.id)};label.append(check,document.createTextNode(' '+item.label));
-      const status=document.createElement('span');status.className='status';text(status,stateNames[item.state]||item.state);row.append(label,status);card.append(row);
-      const meta=document.createElement('div');meta.className='meta';text(meta,`当前 ${item.current||'未检测'} → 可用 ${item.latest||'未知'}${item.size?' · '+(item.size/1048576).toFixed(1)+' MB':''}`);card.append(meta);
-      if(item.path){const p=document.createElement('div');p.className='meta';text(p,(item.source||'当前路径')+'：'+item.path);card.append(p);}
-      if(item.message){const p=document.createElement('div');p.className=item.state==='failed'?'error':'notice';text(p,item.message);card.append(p);}
-      if(item.state==='downloading'){const p=document.createElement('progress');p.max=item.size||1;p.value=item.downloaded;card.append(p)}
-      if(item.notes){const detail=document.createElement('details');detail.open=expanded.has(item.id);detail.ontoggle=()=>detail.open?expanded.add(item.id):expanded.delete(item.id);const title=document.createElement('summary');text(title,'更新说明');const notes=document.createElement('pre');text(notes,item.notes);detail.append(title,notes);card.append(detail)}
-      if(item.page){const link=document.createElement('a');link.textContent='打开发布页';link.href='#';link.onclick=e=>{e.preventDefault();if(/^https:\/\/github\.com\//.test(item.page))window.runtime?.BrowserOpenURL(item.page)};card.append(link)}
-      if(item.id!=='app'){const location=document.createElement('button');text(location,'新安装使用用户目录');location.disabled=s.busy;location.onclick=()=>run(async()=>{await api().UseUserDirectory(item.id);actionError='已选择用户目录，请下载此组件。已有受管组件仍更新原位置。'});card.append(location)}
-      list.append(card);
-    }
-    for(const id of ['source','check','download','apply'])$('#'+id).disabled=s.busy;
-    $('#cancel').disabled=!s.busy;
+  const items = () => (state?.items || []).filter(x => focus.has(x.id));
+  // 只有由程序自己管理的安装位置才能直接替换；外部路径交给设置页处理。
+  const managed = new Set(['当前程序', 'component', 'bundled', '组件', '随包', '应用管理']);
+  const available = s => (s?.items || []).filter(x => x.state === 'available' && (!x.path || managed.has(x.source)));
+  const keyOf = list => list.map(x => x.id + ':' + (x.latest || '')).join('|');
+  function toast(message) {
+    const el = $('#toast');
+    text(el, message);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
-  async function refresh(){if(!api())return;try{await api().ConfirmReady();render(await api().GetState());}catch(e){text($('#error'),String(e));}}
-  async function tools(){if(!api())return;const values=await api().GetTools();const list=$('#tools');list.replaceChildren();for(const tool of values){const card=document.createElement('div');card.className='card';const name=document.createElement('div');name.className='name';text(name,tool.name);const row=document.createElement('div');row.className='pathrow';const input=document.createElement('input');input.type='text';input.value=tool.configured;input.placeholder='留空：自动检测系统 PATH';input.dataset.tool=tool.name;input.setAttribute('aria-label',tool.name+' 可执行文件路径');const pick=document.createElement('button');text(pick,'选择文件');pick.onclick=()=>run(async()=>{const p=await api().PickExecutable();if(p)input.value=p});const clear=document.createElement('button');text(clear,'清空');clear.onclick=()=>{input.value=''};row.append(input,pick,clear);const status=document.createElement('div');status.className=tool.error?'error':'meta';text(status,tool.error||'使用：'+tool.path);card.append(name,row,status);list.append(card)}const save=document.createElement('button');text(save,'保存工具路径');save.onclick=()=>run(async()=>{const values={};list.querySelectorAll('input[data-tool]').forEach(x=>values[x.dataset.tool]=x.value.trim());await api().ConfigureTools(values);await tools()});list.append(save)}
-  window.openUpdateCenter=async()=>{if(!dialog.open)dialog.showModal();await refresh();await tools()};
-  $('.launcher').onclick=()=>window.openUpdateCenter();$('.close').onclick=()=>dialog.close();
-  $('#mode').onchange=()=>$('#mirror').classList.toggle('hidden',$('#mode').value!=='custom');
-  $('#source').onclick=()=>run(()=>api().SetSource({mode:$('#mode').value,mirror:$('#mirror').value.trim()}));
-  $('#check').onclick=()=>run(()=>api().Check());$('#download').onclick=()=>run(()=>api().Download(chosen()));$('#apply').onclick=()=>run(()=>api().Apply(chosen()));$('#cancel').onclick=()=>run(()=>api().Cancel());$('#detect').onclick=()=>run(tools);
-  setInterval(refresh,1500);refresh();
+  function open(list) {
+    focus = new Set(list.map(x => x.id));
+    dismissed.add(keyOf(list));
+    error = ''; ok = '';
+    render();
+    if (!dialog.open) dialog.showModal();
+  }
+  function render() {
+    const list = $('#list'); list.replaceChildren();
+    for (const item of items()) {
+      const box = document.createElement('div'); box.className = 'item';
+      const row = document.createElement('div'); row.className = 'row';
+      const name = document.createElement('div'); name.className = 'name'; text(name, item.label);
+      const status = document.createElement('span'); status.className = 'meta'; text(status, labels[item.state] || item.state);
+      row.append(name, status); box.append(row);
+      const meta = document.createElement('div'); meta.className = 'meta';
+      text(meta, `当前 ${item.current || '未安装'} → 最新 ${item.latest || '未知'}${item.size ? ' · ' + (item.size / 1048576).toFixed(1) + ' MB' : ''}`);
+      box.append(meta);
+      if (item.message) { const p = document.createElement('div'); p.className = 'meta'; text(p, item.message); box.append(p); }
+      if (item.notes) {
+        const detail = document.createElement('details');
+        const summary = document.createElement('summary'); text(summary, '更新说明');
+        const notes = document.createElement('div'); notes.className = 'notes'; text(notes, item.notes);
+        detail.append(summary, notes); box.append(detail);
+      }
+      if (item.state === 'downloading') {
+        const bar = document.createElement('progress'); bar.max = item.size || 1; bar.value = item.downloaded; box.append(bar);
+      }
+      list.append(box);
+    }
+    const active = focus.size > 0;
+    $('#direct').disabled = busy || !active;
+    $('#mirror').disabled = busy || !active;
+    $('#page').disabled = busy || !items().some(x => x.page);
+    $('#cancel').disabled = !busy;
+    text($('#error'), error);
+    text($('#ok'), ok);
+  }
+  async function waitIdle() {
+    for (let i = 0; i < 1200; i++) {
+      state = await api().GetState();
+      render();
+      if (!state.busy) return state;
+      await sleep(1500);
+    }
+    throw new Error('更新超时，请稍后在设置中重试');
+  }
+  async function run(mode) {
+    if (!api() || busy || !focus.size) return;
+    const ids = [...focus];
+    busy = true; error = ''; ok = ''; render();
+    try {
+      await api().SetSource({mode, mirror: ''});
+      await api().Download(ids);
+      state = await waitIdle();
+      const failed = (state.items || []).filter(x => focus.has(x.id) && x.state === 'failed');
+      if (failed.length) throw new Error(failed[0].message || '下载失败');
+      const ready = ids.filter(id => {
+        const item = (state.items || []).find(x => x.id === id);
+        return item && (item.state === 'ready' || item.state === 'installed');
+      });
+      if (!ready.length) throw new Error('更新包尚未准备好');
+      await api().Apply(ready);
+      state = await waitIdle();
+      const broken = (state.items || []).filter(x => focus.has(x.id) && x.state === 'failed');
+      if (broken.length) throw new Error(broken[0].message || '更新失败');
+      ok = '更新完成';
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+      try { state = await api().GetState(); } catch { /* ignore */ }
+      render();
+    }
+  }
+  function openPage() {
+    const item = items().find(x => /^https:\/\/github\.com\//.test(x.page || ''));
+    if (item) window.runtime?.BrowserOpenURL(item.page);
+  }
+  function maybeOpen(s) {
+    if (dialog.open || s.busy) return;
+    const list = available(s).filter(x => x.path);
+    if (!list.length) return;
+    const key = keyOf(list);
+    if (dismissed.has(key)) return;
+    dismissed.add(key);
+    open(list);
+  }
+  async function refresh() {
+    if (!api()) return;
+    try { await api().ConfirmReady(); } catch { /* ignore */ }
+    try {
+      state = await api().GetState();
+      render();
+      maybeOpen(state);
+    } catch { /* ignore */ }
+  }
+  window.checkForUpdates = async () => {
+    if (!api()) return 'unavailable';
+    let checked = false;
+    try { await api().Check(); checked = true; } catch (e) { toast('检查更新失败：' + e); }
+    try { state = await api().GetState(); } catch { /* ignore */ }
+    const list = available(state);
+    if (list.length) {
+      dismissed.delete(keyOf(list));
+      open(list);
+      return 'available';
+    }
+    if (checked) toast('当前已是最新版本');
+    return 'current';
+  };
+  window.openUpdateCenter = () => window.checkForUpdates();
+  $('#later').onclick = () => dialog.close();
+  $('#direct').onclick = () => run('direct');
+  $('#mirror').onclick = () => run('mirror');
+  $('#page').onclick = openPage;
+  $('#cancel').onclick = () => { if (api()) api().Cancel().catch(() => undefined); };
+  setInterval(refresh, 1500);
+  setTimeout(refresh, 800);
 })();

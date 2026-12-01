@@ -44,7 +44,7 @@ type Config struct {
 	RecentTxt  []string `json:"recentTxt"`  // 最近用过的 txt
 	DlrPath    string   `json:"dlrPath"`    // N_m3u8DL-RE 路径，空则用同级目录/PATH
 	PythonCmd  string   `json:"pythonCmd"`  // 爬取命令，空则自动探测
-	FFmpegPath string   `json:"ffmpegPath"` // ffmpeg 可执行文件路径，空则使用系统 PATH
+	FFmpegPath string   `json:"ffmpegPath"` // ffmpeg 路径，空则组件/同级目录/PATH
 
 	// 播放
 	//

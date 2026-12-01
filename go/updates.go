@@ -14,7 +14,6 @@ import (
 
 func (a *App) initUpdates() {
 	base, _ := config.Dir()
-	legacyConfig, _ := config.Load()
 	dir := filepath.Join(base, "updates")
 	recoveryErr := updatecore.Recover(dir)
 	a.Updates = updatecore.New(updatecore.Options{Project: "grabber", Repo: "like-ycy/JabGrab", Version: version.Version, PublicKey: "mMnm315hZpVg5hV0GbEJrpo0uqsyutG23AYTA8YL+d8=", DataDir: dir, AppName: "JabGrab", ExeName: "jabgrab",
@@ -30,20 +29,7 @@ func (a *App) initUpdates() {
 			a.updateReserved = true
 			return func() { a.mu.Lock(); a.updateReserved = false; a.mu.Unlock() }, nil
 		},
-		Quit: func() { wr.Quit(a.ctx) }, PickFile: func() (string, error) {
-			return wr.OpenFileDialog(a.ctx, wr.OpenDialogOptions{Title: "选择可执行文件"})
-		}, ToolNames: []string{"ffmpeg"}, ReadTools: func() map[string]string {
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			return map[string]string{"ffmpeg": a.cfg.FFmpegPath}
-		}, SaveTools: func(values map[string]string) error {
-			a.mu.Lock()
-			cfg := a.cfg
-			a.mu.Unlock()
-			cfg.FFmpegPath = values["ffmpeg"]
-			_, err := a.SaveConfig(cfg)
-			return err
-		},
+		Quit: func() { wr.Quit(a.ctx) },
 		Components: []updatecore.Component{{ID: "scraper", Label: "Python 爬取程序", Binary: "jab-scrape", Protocol: 1}, {ID: "dlre", Label: "N_m3u8DL-RE", Binary: "N_m3u8DL-RE", Protocol: 1}}, Locate: func(id string) updatecore.Local {
 			a.mu.Lock()
 			cfg := a.cfg
@@ -71,7 +57,7 @@ func (a *App) initUpdates() {
 			a.mu.Unlock()
 			a.emit("component:done", map[string]string{"name": id, "version": a.Updates.Managed(id).Version, "path": p})
 			return nil
-		}, LegacyMirror: legacyConfig.ComponentMirror,
+		},
 	})
 	if recoveryErr != nil {
 		a.Updates.ReportRecoveryError(recoveryErr.Error())

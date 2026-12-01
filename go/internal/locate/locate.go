@@ -26,7 +26,7 @@ import (
 	"strings"
 
 	"jabgrab/internal/config"
-	"jabgrab/internal/updatecore"
+	"jabgrab/internal/downloader"
 )
 
 // Candidate 是调用方注入的一个候选路径。
@@ -253,27 +253,37 @@ func ScrapeSource(cfg config.Config, extra ...Candidate) (argv []string, dir str
 // /usr/bin:/bin，找不到 Homebrew 装的 ffmpeg，那份「常见目录」清单只维护在
 // downloader 里，不在这里复刻第二份。
 func FFmpeg(cfg config.Config, near []string, extra ...Candidate) (string, string) {
-	p, e := updatecore.ResolveTool("ffmpeg", cfg.FFmpegPath)
-	if e != nil {
-		return "", ""
+	if p := strings.TrimSpace(cfg.FFmpegPath); p != "" {
+		if executableFile(p) {
+			return p, SourceConfig
+		}
+		return "", "" // 配置写了但不可用：Check() 会报出来，这里不回退
 	}
-	if cfg.FFmpegPath != "" {
-		return p, SourceConfig
+	if p, src, ok := fromCandidates(extra); ok {
+		return p, src
 	}
-	return p, SourcePath
+	if p, ok := findExecutable(filepath.Join(bundledDirFFmpeg, exeName("ffmpeg"))); ok {
+		return p, SourceBundled
+	}
+	if p := downloader.FindFFmpeg(near...); p != "" {
+		return p, SourcePath
+	}
+	return "", ""
 }
 
 // RequireFFmpeg 是「开始任务前」的 ffmpeg 闸门：定位失败时返回可直接展示的错误。
 // 配置路径写错时明确报错（与 Dlr 的口径一致），而不是静默回退让用户猜。
 func RequireFFmpeg(cfg config.Config, near []string, extra ...Candidate) (string, string, error) {
-	p, e := updatecore.ResolveTool("ffmpeg", cfg.FFmpegPath)
-	if e != nil {
-		return "", "", e
+	if p := strings.TrimSpace(cfg.FFmpegPath); p != "" && !executableFile(p) {
+		return "", "", fmt.Errorf("配置中的 ffmpeg 路径不可执行: %s", p)
 	}
-	if cfg.FFmpegPath != "" {
-		return p, SourceConfig, nil
+	p, src := FFmpeg(cfg, near, extra...)
+	if p == "" {
+		return "", "", errors.New("未找到 ffmpeg：N_m3u8DL-RE 启动时必须校验 ffmpeg，" +
+			"请先安装（macOS 可 brew install ffmpeg；Windows 把 ffmpeg.exe 所在目录加入 PATH，" +
+			"或把 ffmpeg 放到下载器同目录）")
 	}
-	return p, SourcePath, nil
+	return p, src, nil
 }
 
 // workDirFor 若 bin 带路径分隔符且存在，返回其所在目录，

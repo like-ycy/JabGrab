@@ -1,17 +1,17 @@
 {
   "source": "media-dedupe",
-  "revision": "525d81b3ad371fd9a0f49e3a28a2f457f29e09784748dd842881b5ab5d26e15c",
+  "revision": "0a36c25596c5b21e7ef661218b574fc57a95ffb57b9576ee944cfb987662b2ed",
   "files": {
     "go/internal/updatecore/files.go": "4a6a1d18ec234896f48dba46b35fba135141c2c5d4e029df4b4d6479a220bf83",
     "go/internal/updatecore/legacy.go": "4ccb22366461346d1480f7de6f997d2815b6dee045248c8564b0757fd6c7dd2e",
     "go/internal/updatecore/model.go": "19df3f87ac85dc0d9f2bf035f1c167735c9d2e8a115b6ff43bacb74126a7d493",
     "go/internal/updatecore/platform_unix.go": "3313a5134952fd035894c566ee5a87bfb09028b6b6ced26a1bf0c7963f7e007d",
     "go/internal/updatecore/platform_windows.go": "53d42c529d68e510f4dfadb116076e2d1db744a6883e90be3f2fbb61fd355986",
-    "go/internal/updatecore/service.go": "2c2b5f26c2e70bcda2e7c5dcb6272abb4cab036a8f52bb292443ae40b6c02e82",
+    "go/internal/updatecore/service.go": "91d8b914d87e9c256bcb928ebca994189fea7b24213c9e3f3323524550282d31",
     "go/internal/updatecore/transaction.go": "e4b4805f15fe7be7d068e5b5550736a99f296f428b6e2e345b9b40d5a05aee7a",
-    "tools/update-ui/update-center.js": "977ae00187f58b7912763a0e2d30c93093861c9436c5cd924382ec1c81bef9ef",
+    "tools/update-ui/update-center.js": "acf08419f6bdc840fca4df2c0a93ac65bb6158656e79e4ebf463246871b90bc2",
     "tools/verify-update-core.mjs": "5756950fe5c844f4bfd600da8bb1f6925c44c91aa9ee8ff0ee001863c3946c00",
     "tools/publish-updates.mjs": "4d5425bed51a090e1fb0d61a2cec2739a160e6d02940a2cff6172479e3f6d38d",
-    "go/frontend/dist/update-center.js": "977ae00187f58b7912763a0e2d30c93093861c9436c5cd924382ec1c81bef9ef"
+    "go/frontend/dist/update-center.js": "acf08419f6bdc840fca4df2c0a93ac65bb6158656e79e4ebf463246871b90bc2"
   }
 }

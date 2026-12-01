@@ -39,14 +39,6 @@ type Service struct {
 func New(o Options) *Service {
 	s := &Service{opts: o, source: Source{Mode: "direct"}, items: map[string]Item{}, plans: map[string]prepared{}, records: map[string]receipt{}, userInstall: map[string]bool{}}
 	s.life, s.stop = context.WithCancel(context.Background())
-	if o.LegacyMirror != "" {
-		s.source = Source{Mode: "custom", Mirror: o.LegacyMirror}
-	}
-	if b, err := os.ReadFile(filepath.Join(o.DataDir, "source.json")); err == nil {
-		if json.Unmarshal(b, &s.source) != nil {
-			s.lastError = "更新来源配置损坏"
-		}
-	}
 	if b, err := os.ReadFile(filepath.Join(o.DataDir, "installed.json")); err == nil {
 		if json.Unmarshal(b, &s.records) != nil {
 			s.lastError = "组件安装记录损坏"
@@ -128,11 +120,7 @@ func (s *Service) SetSource(source Source) error {
 	if s.busy {
 		return errors.New("更新进行中，暂不能更改下载源")
 	}
-	if err := atomicJSON(filepath.Join(s.opts.DataDir, "source.json"), source); err != nil {
-		return err
-	}
 	s.source = source
-	s.checked = time.Time{}
 	return nil
 }
 func (s *Service) Check() error {
@@ -143,7 +131,6 @@ func (s *Service) Check() error {
 	}
 	s.busy = true
 	s.lastError = ""
-	source := s.source
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.busy = false; s.mu.Unlock() }()
 	ctx, cancel := context.WithTimeout(s.life, 30*time.Second)
@@ -152,7 +139,11 @@ func (s *Service) Check() error {
 	if s.opts.IndexURL != "" {
 		raw = s.opts.IndexURL
 	}
-	data, err := get(ctx, raw, source, MaxIndexSize)
+	// 默认直连 GitHub；失败时静默改走内置镜像，检查本身不打扰用户。
+	data, err := get(ctx, raw, Source{Mode: "direct"}, MaxIndexSize)
+	if err != nil && s.opts.IndexURL == "" {
+		data, err = get(ctx, raw, Source{Mode: "mirror"}, MaxIndexSize)
+	}
 	var index Index
 	if err == nil {
 		index, err = decodeIndex(data, s.opts.PublicKey, s.opts.Project)
