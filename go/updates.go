@@ -30,6 +30,11 @@ func (a *App) initUpdates() {
 			return func() { a.mu.Lock(); a.updateReserved = false; a.mu.Unlock() }, nil
 		},
 		Quit: func() { wr.Quit(a.ctx) },
+		Log: func(format string, args ...any) {
+			if a.ctx != nil {
+				wr.LogWarningf(a.ctx, format, args...)
+			}
+		},
 		Components: []updatecore.Component{{ID: "scraper", Label: "Python 爬取程序", Binary: "jab-scrape", Protocol: 1}, {ID: "dlre", Label: "N_m3u8DL-RE", Binary: "N_m3u8DL-RE", Protocol: 1}}, Locate: func(id string) updatecore.Local {
 			a.mu.Lock()
 			cfg := a.cfg

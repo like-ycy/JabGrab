@@ -123,6 +123,9 @@ func (s *Service) SetSource(source Source) error {
 	s.source = source
 	return nil
 }
+// checkAttemptTimeout 是单次检查（直连或镜像）的超时；两次回退合计最坏 30 秒。
+const checkAttemptTimeout = 15 * time.Second
+
 func (s *Service) Check() error {
 	s.mu.Lock()
 	if s.busy {
@@ -133,26 +136,47 @@ func (s *Service) Check() error {
 	s.lastError = ""
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.busy = false; s.mu.Unlock() }()
-	ctx, cancel := context.WithTimeout(s.life, 30*time.Second)
-	defer cancel()
 	raw := "https://github.com/" + s.opts.Repo + "/releases/download/updates-stable/update-index.json"
 	if s.opts.IndexURL != "" {
 		raw = s.opts.IndexURL
 	}
-	// 默认直连 GitHub；失败时静默改走内置镜像，检查本身不打扰用户。
-	data, err := get(ctx, raw, Source{Mode: "direct"}, MaxIndexSize)
-	if err != nil && s.opts.IndexURL == "" {
-		data, err = get(ctx, raw, Source{Mode: "mirror"}, MaxIndexSize)
+	// 直连与镜像各自独立计时：网络被阻断时直连会一直挂到超时，若共用一个
+	// context，镜像请求会带着已取消的 context 立即失败，回退形同虚设。
+	attempts := []Source{{Mode: "direct"}}
+	if s.opts.IndexURL == "" {
+		attempts = append(attempts, Source{Mode: "mirror"})
 	}
-	var index Index
-	if err == nil {
-		index, err = decodeIndex(data, s.opts.PublicKey, s.opts.Project)
+	var (
+		data  []byte
+		index Index
+		errs  []error
+	)
+	for _, source := range attempts {
+		ctx, cancel := context.WithTimeout(s.life, checkAttemptTimeout)
+		body, err := get(ctx, raw, source, MaxIndexSize)
+		cancel()
+		if err == nil {
+			index, err = decodeIndex(body, s.opts.PublicKey, s.opts.Project)
+		}
+		if err == nil {
+			s.mu.Lock()
+			if index.Sequence < s.index.Sequence {
+				err = errors.New("服务器返回了旧的更新清单")
+			}
+			s.mu.Unlock()
+		}
+		if err == nil {
+			data, errs = body, nil
+			break
+		}
+		name := "直连"
+		if source.Mode == "mirror" {
+			name = "镜像"
+		}
+		s.logf("更新检查（%s）失败：%v", name, err)
+		errs = append(errs, fmt.Errorf("%s：%w", name, err))
 	}
-	s.mu.Lock()
-	if err == nil && index.Sequence < s.index.Sequence {
-		err = errors.New("服务器返回了旧的更新清单")
-	}
-	s.mu.Unlock()
+	err := errors.Join(errs...)
 	if err == nil {
 		err = atomicWrite(filepath.Join(s.opts.DataDir, "index.json"), data)
 	}
@@ -169,6 +193,11 @@ func (s *Service) Check() error {
 	s.mu.Unlock()
 	s.refreshItems()
 	return nil
+}
+func (s *Service) logf(format string, args ...any) {
+	if s.opts.Log != nil {
+		s.opts.Log(format, args...)
+	}
 }
 func (s *Service) refreshItems() {
 	for _, d := range s.defs() {

@@ -123,6 +123,8 @@ type Options struct {
 	ReadTools    func() map[string]string
 	SaveTools    func(map[string]string) error
 	LegacyMirror string
+	// Log 可选：记录更新检查的直连/镜像回退等诊断信息。
+	Log func(format string, args ...any)
 }
 type Item struct {
 	ID         string `json:"id"`
