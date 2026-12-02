@@ -298,9 +298,9 @@ func TestPlainName(t *testing.T) {
 	}
 }
 
-// 中文字幕版下完后，同名的普通版旧档要清掉：目标演员目录、保存目录根、
-// 其它演员目录里的都算；每个候选都要通过校验才删，不同名的文件一个都不能动。
-func TestDropPlainVideoDeletesAllVerifiedCandidates(t *testing.T) {
+// 中文字幕版下完后，同名的普通版旧档要按文件名清掉：目标演员目录、保存目录根、
+// 其它演员目录里的都算；不同名的文件一个都不能动。
+func TestDropPlainVideoDeletesAllCandidates(t *testing.T) {
 	root := t.TempDir()
 	actor := filepath.Join(root, "釈アリス")
 	other := filepath.Join(root, "三上悠亜")
@@ -364,8 +364,8 @@ func TestDropPlainVideoDeletesAllVerifiedCandidates(t *testing.T) {
 	}
 }
 
-// 时长是唯一能证明「新版可替代旧档」的证据，任何一步拿不到就保留旧文件。
-func TestDropPlainVideoKeepsPlainWhenNotVerifiable(t *testing.T) {
+// 清理只看文件名：时长/大小对不上（用户裁剪过）或旧档不完整，都只告警并照常删除。
+func TestDropPlainVideoDeletesEvenWhenMetadataDiffers(t *testing.T) {
 	root := t.TempDir()
 	actor := filepath.Join(root, "釈アリス")
 	if err := os.MkdirAll(actor, 0o755); err != nil {
@@ -387,34 +387,36 @@ func TestDropPlainVideoKeepsPlainWhenNotVerifiable(t *testing.T) {
 		return r, &logs
 	}
 
-	// 1) 新版时长读不到：整批保留
+	// 1) 新版时长读不到：跳过对比，仍然删除
 	stubDuration(t, map[string]time.Duration{plain: 24 * time.Minute}, sub)
 	r, logs := newRunner()
 	r.dropPlainVideo(1, 1, root, actor, "ABC-123", sub, "/usr/bin/ffmpeg")
-	if _, err := os.Stat(plain); err != nil {
-		t.Fatalf("读不到新版时长时应保留旧档: %v", err)
+	if _, err := os.Stat(plain); !os.IsNotExist(err) {
+		t.Fatalf("读不到新版时长也应按文件名删除旧档: %v", err)
 	}
 	if !hasLog(*logs, "warn", "读不到新版时长") {
-		t.Fatalf("应说明为什么保留 got=%v", *logs)
+		t.Fatalf("应说明时长对比被跳过 got=%v", *logs)
 	}
 
-	// 2) 时长不一致（新版其实是别的版本/截断）：保留
+	// 2) 时长不一致（用户裁剪过）：告警后删除
+	if err := os.WriteFile(plain, bytes.Repeat([]byte("x"), 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	stubDuration(t, map[string]time.Duration{
 		plain: 24 * time.Minute,
 		sub:   19 * time.Minute,
 	})
 	r, logs = newRunner()
 	r.dropPlainVideo(1, 1, root, actor, "ABC-123", sub, "/usr/bin/ffmpeg")
-	if _, err := os.Stat(plain); err != nil {
-		t.Fatalf("时长不一致时应保留旧档: %v", err)
+	if _, err := os.Stat(plain); !os.IsNotExist(err) {
+		t.Fatalf("时长不一致也应删除旧档: %v", err)
 	}
-	if !hasLog(*logs, "warn", "不是同一版，保留") {
-		t.Fatalf("应说明为什么保留 got=%v", *logs)
+	if !hasLog(*logs, "warn", "不一致（可能已裁剪）") {
+		t.Fatalf("时长不一致应告警 got=%v", *logs)
 	}
 
-	// 3) 旧档自己带着下载标记（上次中断的残件）：不是可信成品，保留
-	marker := partMarkerPath(actor, "ABC-123")
-	if err := os.WriteFile(marker, []byte("x"), 0o644); err != nil {
+	// 3) 大小不一致：告警后照删
+	if err := os.WriteFile(plain, bytes.Repeat([]byte("y"), 2000), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	stubDuration(t, map[string]time.Duration{
@@ -423,11 +425,29 @@ func TestDropPlainVideoKeepsPlainWhenNotVerifiable(t *testing.T) {
 	})
 	r, logs = newRunner()
 	r.dropPlainVideo(1, 1, root, actor, "ABC-123", sub, "/usr/bin/ffmpeg")
-	if _, err := os.Stat(plain); err != nil {
-		t.Fatalf("带下载标记的旧档不可信，应保留: %v", err)
+	if _, err := os.Stat(plain); !os.IsNotExist(err) {
+		t.Fatalf("大小不一致也应删除旧档: %v", err)
 	}
-	if !hasLog(*logs, "warn", "旧档本身不可信") {
-		t.Fatalf("应说明为什么保留 got=%v", *logs)
+	if !hasLog(*logs, "warn", "大小") {
+		t.Fatalf("大小不一致应告警 got=%v", *logs)
+	}
+
+	// 4) 旧档自己带着下载标记（上次中断的残件）：按文件名照样删除
+	if err := os.WriteFile(plain, bytes.Repeat([]byte("x"), 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	marker := partMarkerPath(actor, "ABC-123")
+	if err := os.WriteFile(marker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stubDuration(t, map[string]time.Duration{
+		plain: 24 * time.Minute,
+		sub:   24 * time.Minute,
+	})
+	r, _ = newRunner()
+	r.dropPlainVideo(1, 1, root, actor, "ABC-123", sub, "/usr/bin/ffmpeg")
+	if _, err := os.Stat(plain); !os.IsNotExist(err) {
+		t.Fatalf("带下载标记的旧档也应删除: %v", err)
 	}
 	if _, err := os.Stat(sub); err != nil {
 		t.Fatalf("中文字幕版任何时候都不该被删: %v", err)
@@ -1047,7 +1067,9 @@ func TestIndependentEnhancedVersions(t *testing.T) {
 	}
 }
 
-func TestMissAVKeepsOldVersionsWhenReplacementUnverified(t *testing.T) {
+// 下载成功就按文件名清掉普通版：时长/大小对不上（裁剪过）只告警，不影响删除；
+// 下载失败则什么都不动。
+func TestMissAVDeletesPlainByFilename(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("使用 POSIX 假下载器")
 	}
@@ -1086,18 +1108,26 @@ func TestMissAVKeepsOldVersionsWhenReplacementUnverified(t *testing.T) {
 			if (err != nil) != (scenario == "no-output") {
 				t.Fatalf("unexpected download error: %v", err)
 			}
-			for _, p := range []string{plain, sub} {
-				if body, e := os.ReadFile(p); e != nil || string(body) != "keep" {
-					t.Fatalf("old version changed: %s %v", p, e)
-				}
-			}
 			if scenario == "no-output" {
+				for _, p := range []string{plain, sub} {
+					if body, e := os.ReadFile(p); e != nil || string(body) != "keep" {
+						t.Fatalf("下载失败时旧档不应变化: %s %v", p, e)
+					}
+				}
 				if r.item(0).Status == StatusDone {
 					t.Fatal("missing output marked complete")
 				}
 				if _, err := os.Stat(partMarkerPath(actor, "ABC-123-U")); err != nil {
 					t.Fatal("missing incomplete marker", err)
 				}
+				return
+			}
+			// 下载成功：普通版按文件名删除，同名的另一种增强版保留。
+			if _, err := os.Stat(plain); !os.IsNotExist(err) {
+				t.Fatalf("普通版应已删除: %v", err)
+			}
+			if body, e := os.ReadFile(sub); e != nil || string(body) != "keep" {
+				t.Fatalf("中文字幕版不应被删: %s %v", sub, e)
 			}
 		})
 	}

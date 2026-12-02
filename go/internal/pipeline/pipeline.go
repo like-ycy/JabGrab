@@ -714,19 +714,12 @@ func (r *Runner) compactRemovedLocked() {
 
 // dropPlainVideo 删除与 -C/-U 新版同名的普通版旧文件。
 //
-// 前提变了：newPath 必须是**本次已提交**的新版（记录写完、标记已摘），
-// 由 downloadPhase 直接传进来，不再去目录里重新查找——重新查找会把别的目录里
-// 长得像成品的残件也当成参照。
+// 判定只看文件名：目标目录、保存目录根、其它一级子目录里的同名普通版统统删除。
+// 用户会手工裁掉无趣片段，新旧两份的时长与体积对不上是常态，所以它们只用来在
+// 日志里提示差异，不作为保留理由。
 //
-// 每个候选单独过两道门，任何一步信息不足都保留旧档：
-//  1. 它自己是可信成品（completedVideo：有记录且大小一致，或旧版无标记）；
-//  2. 与新版时长一致（ffmpeg 读容器头，容差见 sameLength）。
-//
-// 体积不再作为完整性证据：高码率截断的新版完全可能超过旧档的一半，
-// 靠比例判断会把好文件删掉。删错一部片的代价远高于多留一份，所以默认保留。
-//
-// 三种结局都写日志（删了 / 没有旧档 / 因为不可信保留），日志窗口里要能看出这一步
-// 确实跑过，而不是「没打印 = 没执行」。
+// newPath 必须是**本次已提交**的新版（记录写完、标记已摘），由 downloadPhase
+// 直接传进来；下载失败时不会走到这里，旧档保持原样。
 func (r *Runner) dropPlainVideo(pos, total int, root, saveDir, plain, newPath, ffmpeg string) {
 	cands := plainCandidates(root, saveDir, plain)
 	if len(cands) == 0 {
@@ -735,13 +728,21 @@ func (r *Runner) dropPlainVideo(pos, total int, root, saveDir, plain, newPath, f
 		return
 	}
 
-	// 新版时长只读一次：多个候选共用同一个参照。
-	newDur, newErr := mediaDurationFn(ffmpeg, newPath)
-	if newErr != nil {
-		r.logf("warn", fmt.Sprintf(
-			"[%d/%d] 读不到新版时长（%v），无法确认是否为完整替代，%d 个旧档全部保留：%s",
-			pos, total, newErr, len(cands), strings.Join(cands, "、")))
-		return
+	// 新版的时长与体积各读一次，多个候选共用同一组参照。
+	newSize := int64(-1)
+	if newPath != "" {
+		if st, err := os.Stat(newPath); err == nil && !st.IsDir() {
+			newSize = st.Size()
+		}
+	}
+	var newDur time.Duration
+	newDurOK := false
+	if newPath != "" && strings.TrimSpace(ffmpeg) != "" {
+		if d, err := mediaDurationFn(ffmpeg, newPath); err == nil {
+			newDur, newDurOK = d, true
+		} else {
+			r.logf("warn", fmt.Sprintf("[%d/%d] 读不到新版时长（%v），跳过时长对比，仍按文件名删除旧档", pos, total, err))
+		}
 	}
 
 	removed := 0
@@ -750,20 +751,19 @@ func (r *Runner) dropPlainVideo(pos, total int, root, saveDir, plain, newPath, f
 		if err != nil || st.IsDir() || st.Size() == 0 {
 			continue
 		}
-		if !completedVideo(p, st.Size()) {
-			r.logf("warn", fmt.Sprintf("[%d/%d] 旧档本身不可信（无完成记录或有下载标记），保留：%s", pos, total, p))
-			continue
-		}
-		dur, derr := mediaDurationFn(ffmpeg, p)
-		if derr != nil {
-			r.logf("warn", fmt.Sprintf("[%d/%d] 读不到旧档时长（%v），保留：%s", pos, total, derr, p))
-			continue
-		}
-		if !sameLength(newDur, dur) {
+		if newSize >= 0 && st.Size() != newSize {
 			r.logf("warn", fmt.Sprintf(
-				"[%d/%d] 旧档时长 %s 与新版 %s 不一致，不是同一版，保留：%s",
-				pos, total, dur.Round(time.Second), newDur.Round(time.Second), p))
-			continue
+				"[%d/%d] 旧档大小 %s 与新版 %s 不一致（可能已裁剪），仍按文件名删除：%s",
+				pos, total, humanSize(st.Size()), humanSize(newSize), p))
+		}
+		if newDurOK {
+			if dur, derr := mediaDurationFn(ffmpeg, p); derr != nil {
+				r.logf("warn", fmt.Sprintf("[%d/%d] 读不到旧档时长（%v），仍按文件名删除：%s", pos, total, derr, p))
+			} else if !sameLength(newDur, dur) {
+				r.logf("warn", fmt.Sprintf(
+					"[%d/%d] 旧档时长 %s 与新版 %s 不一致（可能已裁剪），仍按文件名删除：%s",
+					pos, total, dur.Round(time.Second), newDur.Round(time.Second), p))
+			}
 		}
 		if err := os.Remove(p); err != nil {
 			// 清理只是顺手收拾旧档，失败了不能让本次下载算失败。
@@ -777,11 +777,11 @@ func (r *Runner) dropPlainVideo(pos, total int, root, saveDir, plain, newPath, f
 		r.logf("info", fmt.Sprintf("[%d/%d] 已删除同名的普通版旧档：%s", pos, total, p))
 	}
 	if removed == 0 {
-		r.logf("info", fmt.Sprintf("[%d/%d] 没有可清理的普通版旧档（%d 个候选均未通过校验）", pos, total, len(cands)))
+		r.logf("info", fmt.Sprintf("[%d/%d] 没有可删除的普通版旧档（%d 个候选均无法删除）", pos, total, len(cands)))
 	}
 }
 
-// sameLength 判断两份媒体是不是同一个长度。
+// sameLength 判断两份媒体是不是同一个长度，仅用于清理旧档时的日志提示。
 //
 // 容差 3 秒：不同封装与切点会带来亚秒级差异，而真正的「不同版本」相差远不止 3 秒。
 func sameLength(a, b time.Duration) bool {
