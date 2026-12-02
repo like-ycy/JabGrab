@@ -459,7 +459,7 @@ type DeleteResult struct {
 	Path string `json:"path"`
 }
 
-// DeleteTask 彻底删除一条已下好的任务：成品移入系统回收站，URL 从 txt 与队列里移除。
+// DeleteTask 彻底删除一条已下好的任务：成品与完成记录移入系统回收站，URL 从 txt 与队列里移除。
 //
 // 顺序有讲究：先动回收站——它最可能失败（权限、文件被占用、自动化授权），
 // 失败时 txt 与队列原样保留，用户重试一次即可。txt 清理失败时文件已经进回收站，

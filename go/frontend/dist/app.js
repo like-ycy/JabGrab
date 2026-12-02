@@ -367,9 +367,11 @@ function rowCells(it, i, pos, running) {
         : '<span class="hint">—</span>';
 
     // 操作合并成一列：成品存在才有播放/文件夹；复制永远可用；
-    // 删除把成品移入回收站并清掉 txt 里的这条 URL，只在停着的时候给；
-    // 重试只给失败/取消的行；移除在停着的时候给，运行中则只给已经有终态的行
+    // 删除把成品与完成记录移入回收站、清掉 txt 里的这条 URL 并出队，只在停着的时候给；
+    // 重试只给失败/取消的行。
+    // 移除只在「没有文件可删」时出现：停着但没有成品（失败/待处理），或运行中已完成的行
     // （后端给这一行打删除标记，本轮结束后统一剔除，不会打乱正在推进的下标）。
+    // 有成品又停着时只给「删除」，避免两个按钮都摆着、点「移除」却以为文件也被清了。
     const acts = [];
     if (it.path) {
         acts.push(`<button class="mini play-btn" data-action="play" data-path="${escapeHtml(it.path)}"
@@ -378,7 +380,7 @@ function rowCells(it, i, pos, running) {
             title="打开 ${escapeHtml(dirName(it.path))}">文件夹</button>`);
         if (!running) {
             acts.push(`<button class="mini ghost danger-text" data-action="delete" data-idx="${i}"
-                title="成品移入回收站，并从 txt 清单删除这条 URL">删除</button>`);
+                title="成品与完成记录移入回收站，并从 txt 清单删除这条 URL">删除</button>`);
         }
     }
     acts.push(`<button class="mini ghost" data-action="copy" data-url="${escapeHtml(it.url || "")}"
@@ -386,9 +388,9 @@ function rowCells(it, i, pos, running) {
     if (!running && (st === "failed" || st === "cancelled")) {
         acts.push(`<button class="mini" data-action="retry" data-idx="${i}" title="只重试这一条">重试</button>`);
     }
-    if (!running || FINISHED_STATUS.has(st)) {
+    if (running ? FINISHED_STATUS.has(st) : !it.path) {
         acts.push(`<button class="mini ghost danger-text" data-action="remove" data-idx="${i}"
-            title="从队列移除（不改 txt 文件）">移除</button>`);
+            title="从队列移除（没有成品文件，不改 txt）">移除</button>`);
     }
 
     return `
@@ -530,7 +532,7 @@ async function removeTask(idx) {
     }
 }
 
-// 删除是真正动用户文件的操作：成品进回收站、txt 里的 URL 删掉，先确认再动手。
+// 删除是真正动用户文件的操作：成品与完成记录进回收站、txt 里的 URL 删掉，先确认再动手。
 async function deleteTask(idx) {
     if (!api()) return;
     const it = (lastState.items || [])[idx];
@@ -539,7 +541,7 @@ async function deleteTask(idx) {
     const ok = await confirmDialog({
         title: "删除这一条",
         text:
-            `将把「${name}」的成品移入系统回收站，并从 txt 清单里删除这条 URL。\n` +
+            `将把「${name}」的成品和完成记录移入系统回收站，并从 txt 清单里删除这条 URL。\n` +
             "回收站里的文件还能还原；清单会先备份到配置目录（txt.bak）。",
         okText: "删除",
         danger: true,

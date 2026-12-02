@@ -21,6 +21,7 @@ import (
 	"jabgrab/internal/locate"
 	"jabgrab/internal/proc"
 	"jabgrab/internal/scraper"
+	"jabgrab/internal/trash"
 )
 
 // Status 是单条任务的状态。
@@ -1030,10 +1031,20 @@ type doneRecord struct {
 	At   string `json:"at"`
 }
 
-// RemoveDoneRecord 删除成品旁的完成记录。成品已经不在了，记录留着只会变成垃圾；
-// 记录本身不存在不算错。
+// RemoveDoneRecord 把成品旁的完成记录移入回收站。成品已经不在了，记录留着只会变成垃圾；
+// 记录本身不存在不算错。平台没有回收站入口时退回直接删除——记录可由下次下载重建。
 func RemoveDoneRecord(videoPath string) error {
-	if err := os.Remove(doneRecordPath(videoPath)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	p := doneRecordPath(videoPath)
+	if _, err := os.Lstat(p); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if err := trash.Move(p); err == nil {
+		return nil
+	}
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
