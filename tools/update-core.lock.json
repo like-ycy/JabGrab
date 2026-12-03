@@ -1,17 +1,17 @@
 {
   "source": "media-dedupe",
-  "revision": "85661126d9ff24434841db9a3ad692efd9232a58f02bba3216ef6d45d4b01f9b",
+  "revision": "9e4f25b7c0ce5db10cfac29f2095c9486730567312041b06f7f915ac4d4e75dc",
   "files": {
-    "go/internal/updatecore/files.go": "4a6a1d18ec234896f48dba46b35fba135141c2c5d4e029df4b4d6479a220bf83",
+    "go/internal/updatecore/files.go": "4c27331d7745a915cd1359233fc0fe67dd8d1fdc62aa50132b67882325ed11d1",
     "go/internal/updatecore/legacy.go": "4ccb22366461346d1480f7de6f997d2815b6dee045248c8564b0757fd6c7dd2e",
-    "go/internal/updatecore/model.go": "72b784361dde9fb0df7f844a59b4f2c663a69e83d1c56fe9458cd44b881c8174",
-    "go/internal/updatecore/platform_unix.go": "3313a5134952fd035894c566ee5a87bfb09028b6b6ced26a1bf0c7963f7e007d",
-    "go/internal/updatecore/platform_windows.go": "53d42c529d68e510f4dfadb116076e2d1db744a6883e90be3f2fbb61fd355986",
-    "go/internal/updatecore/service.go": "89520fe482c404d41aea1c7f4f0b2f588691ff894f8c4a72b1b7bc2278b2ecf9",
-    "go/internal/updatecore/transaction.go": "e4b4805f15fe7be7d068e5b5550736a99f296f428b6e2e345b9b40d5a05aee7a",
-    "tools/update-ui/update-center.js": "db409c7f2510810dc63831a29f9236e899a9876fa4bf2fcc4cc6dd2a3dbc8858",
+    "go/internal/updatecore/model.go": "77966910bf11b89ec48c2c55783905ad3e5817c628925d60374ec940d779fdb5",
+    "go/internal/updatecore/platform_unix.go": "c06bc6be953ba5c6be665418513905497a0494b0a4cec8c5648d4b48253c9fcd",
+    "go/internal/updatecore/platform_windows.go": "773438b89a54ebf80dae0a7498344111ccb2597177779c1f8ec5083da9fab020",
+    "go/internal/updatecore/service.go": "d17a4da802223990c8fc70c83953d5e5b0d82efdf06c9bb1c447eff04163742c",
+    "go/internal/updatecore/transaction.go": "10b44e67c5f083c96b550e5e2e72ae3af21e033d7cd15ca45a2de745e5b8ea70",
+    "tools/update-ui/update-center.js": "8ab3b7ed561de2739041b1dad46cef8045cb4fcb3e60bdbe0a0e5c84f5c1ea4b",
     "tools/verify-update-core.mjs": "5756950fe5c844f4bfd600da8bb1f6925c44c91aa9ee8ff0ee001863c3946c00",
     "tools/publish-updates.mjs": "4d5425bed51a090e1fb0d61a2cec2739a160e6d02940a2cff6172479e3f6d38d",
-    "go/frontend/dist/update-center.js": "db409c7f2510810dc63831a29f9236e899a9876fa4bf2fcc4cc6dd2a3dbc8858"
+    "go/frontend/dist/update-center.js": "8ab3b7ed561de2739041b1dad46cef8045cb4fcb3e60bdbe0a0e5c84f5c1ea4b"
   }
 }

@@ -8,7 +8,10 @@ import (
 	"syscall"
 )
 
+const crossDeviceErr = syscall.EXDEV
+
 func hide(cmd *exec.Cmd)                { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
+func configureAppLaunch(cmd *exec.Cmd)  { hide(cmd) }
 func executable(info os.FileInfo) bool  { return info.Mode()&0111 != 0 }
 func replaceFile(from, to string) error { return os.Rename(from, to) }
 func lockFile(path string) (*os.File, error) {

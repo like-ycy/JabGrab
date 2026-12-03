@@ -103,6 +103,8 @@ type Local struct {
 	Version  string
 	Revision int
 	Managed  bool
+	// A launcher such as "uv run" reports its own version when probed directly.
+	Indirect bool `json:"-"`
 }
 type Component struct {
 	ID, Label, Binary string
@@ -117,6 +119,7 @@ type Options struct {
 	// Reserve atomically blocks new work and checks existing business jobs.
 	Reserve      func([]string) (func(), error)
 	Changed      func(string, string) error
+	Refreshed    func()
 	Quit         func()
 	PickFile     func() (string, error)
 	ToolNames    []string
@@ -135,6 +138,7 @@ type Item struct {
 	Latest     string `json:"latest"`
 	Path       string `json:"path"`
 	Source     string `json:"source"`
+	ManualOnly bool   `json:"manualOnly"`
 	State      string `json:"state"`
 	Message    string `json:"message"`
 	Notes      string `json:"notes"`

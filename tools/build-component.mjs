@@ -23,14 +23,35 @@ if(id==='scraper'){
  run('bash',['tools/fetch-dlre.sh',platform]);source=path.join(root,'third_party/dlre',`${goos}-${arch}`);
 }
 const binary=config.components[id]+(goos==='windows'?'.exe':'');
-const output=capture(path.join(source,binary),id==='scraper'&&config.project==='video_library'?['version']:['--version']);
-let actual;try{const j=JSON.parse(output);actual=j.scraper||j.version}catch{actual=output.match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?\b/)?.[0]}
-if(!actual||actual.split('+')[0]!==wanted)throw Error('Built component version differs from tag: '+output);
+const versionArgs = id === 'scraper' && config.project === 'video_library' ? ['version'] : ['--version'];
 version=wanted;
-const stage=fs.mkdtempSync(path.join(os.tmpdir(),'component-'));const dest=path.join(stage,id);fs.cpSync(source,dest,{recursive:true,dereference:false});
+const stage=fs.mkdtempSync(path.join(os.tmpdir(),'component-'));const dest=path.join(stage,id);
 const out=path.join(root,'dist/release');fs.mkdirSync(out,{recursive:true});
-const name=`${id}_${version}${revision?'-r'+revision:''}_${goos}_${arch}.zip`;const zip=path.join(out,name);fs.rmSync(zip,{force:true});
+const name=`${id}_${version}${revision?'-r'+revision:''}_${goos}_${arch}.zip`;const zip=path.join(out,name);
 try{
+ fs.cpSync(source, dest, {recursive: true, verbatimSymlinks: true});
+ // A CI path can resolve on the builder and still break every downloaded copy.
+ const packageRoot = fs.realpathSync(dest);
+ for (const entry of fs.readdirSync(dest, {recursive: true, withFileTypes: true})) {
+   if (!entry.isSymbolicLink()) continue;
+   const link = path.join(entry.parentPath, entry.name);
+   const rel = path.relative(packageRoot, fs.realpathSync(link));
+   if (path.isAbsolute(fs.readlinkSync(link)) || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+     throw Error('Component contains a non-portable symlink: ' + link);
+   }
+ }
+ const output = capture(path.join(dest, binary), versionArgs);
+ let actual;
+ try {
+   const reported = JSON.parse(output);
+   actual = reported.scraper || reported.version;
+ } catch {
+   actual = output.match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?\b/)?.[0];
+ }
+ if (!actual || actual.split('+')[0] !== wanted) {
+   throw Error('Built component version differs from tag: ' + output);
+ }
+ fs.rmSync(zip, {force: true});
  if(goos==='windows')run('powershell.exe',['-NoProfile','-Command','& { param($src,$dst) Compress-Archive -Path $src -DestinationPath $dst -Force }',dest,zip]);
  else run('zip',['-qry','-X',zip,id],stage);
  fs.writeFileSync(path.join(out,`meta_${id}_${goos}_${arch}.json`),JSON.stringify({id,version,revision:Number(revision||0),protocol:1,platform:`${goos}/${arch}`,binary:config.components[id]})+'\n');

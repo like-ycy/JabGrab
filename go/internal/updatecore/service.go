@@ -83,16 +83,26 @@ func (s *Service) def(id string) (Component, bool) {
 	}
 	return Component{}, false
 }
-func (s *Service) local(id string) Local {
-	if id == "app" {
+func (s *Service) local(d Component) Local {
+	if d.ID == "app" {
 		p, _ := os.Executable()
 		return Local{Path: p, Source: "当前程序", Version: s.opts.Version, Managed: true}
 	}
 	// Application resolver owns explicit overrides and legacy discovery.
+	var v Local
 	if s.opts.Locate != nil {
-		return s.opts.Locate(id)
+		v = s.opts.Locate(d.ID)
+	} else {
+		v = s.Managed(d.ID)
 	}
-	return s.Managed(id)
+	if v.Path != "" && !v.Indirect && (v.Version == "" || v.Managed) {
+		version, _ := probeVersion(v.Path, d.VersionArgs)
+		if Compare(version, v.Version) != 0 {
+			v.Revision = 0
+		}
+		v.Version = version
+	}
+	return v
 }
 
 // Managed returns only a verified record; discovery remains in the application.
@@ -132,6 +142,7 @@ func (s *Service) SetSource(source Source) error {
 	s.source = source
 	return nil
 }
+
 // checkAttemptTimeout 是单次检查（直连或镜像）的超时；两次回退合计最坏 30 秒。
 const checkAttemptTimeout = 15 * time.Second
 
@@ -148,7 +159,7 @@ func (s *Service) Check() error {
 	s.mu.Unlock()
 	// 检测时间无论成败都落盘：这样断网重试也会遵守 6 小时内不重复检测。
 	_ = atomicJSON(filepath.Join(s.opts.DataDir, "last-check.json"), map[string]string{"time": now.Format(time.RFC3339)})
-	defer func() { s.mu.Lock(); s.busy = false; s.mu.Unlock() }()
+	defer s.endOperation()
 	raw := "https://github.com/" + s.opts.Repo + "/releases/download/updates-stable/update-index.json"
 	if s.opts.IndexURL != "" {
 		raw = s.opts.IndexURL
@@ -214,13 +225,13 @@ func (s *Service) logf(format string, args ...any) {
 }
 func (s *Service) refreshItems() {
 	for _, d := range s.defs() {
-		local := s.local(d.ID)
-		if local.Path != "" && local.Version == "" {
-			local.Version, _ = probeVersion(local.Path, d.VersionArgs)
-		}
+		local := s.local(d)
 		item := Item{ID: d.ID, Label: d.Label, Current: local.Version, Path: local.Path, Source: local.Source, State: "current"}
 		r, a, ok := s.choose(d, s.opts.Version)
-		if !ok {
+		if local.Indirect {
+			item.State = "unavailable"
+			item.Message = "当前通过启动命令运行组件，无法从启动器读取组件版本。"
+		} else if !ok {
 			item.State = "unavailable"
 			item.Message = "没有兼容当前主程序的平台版本"
 		} else {
@@ -234,8 +245,11 @@ func (s *Service) refreshItems() {
 			} else if Compare(r.Version, local.Version) > 0 || (Compare(r.Version, local.Version) == 0 && r.Revision > local.Revision) {
 				item.State = "available"
 			}
-			if local.Path != "" && !local.Managed {
-				item.Message = "当前使用外部程序；更新将安装应用专用版本，请先清空自定义路径以切换"
+			if requiresManualUpdate(local) {
+				item.ManualOnly = true
+				item.Message = "当前使用手动指定的路径。请从发布页下载新版，或在设置中清空路径以使用应用管理的版本。"
+			} else if local.Path != "" && !local.Managed {
+				item.Message = "更新将安装应用专用版本，原来的外部程序会保留。"
 			}
 		}
 		s.mu.Lock()
@@ -244,6 +258,9 @@ func (s *Service) refreshItems() {
 		}
 		s.items[d.ID] = item
 		s.mu.Unlock()
+	}
+	if s.opts.Refreshed != nil {
+		s.opts.Refreshed()
 	}
 }
 func (s *Service) choose(d Component, app string) (Release, Asset, bool) {
@@ -282,7 +299,7 @@ func (s *Service) Download(ids []string) error {
 	s.mu.Unlock()
 	go func() {
 		defer cancel()
-		defer func() { s.mu.Lock(); s.busy = false; s.cancel = nil; s.mu.Unlock() }()
+		defer s.endOperation()
 		targetApp := s.opts.Version
 		for _, id := range ids {
 			if id == "app" {
@@ -303,10 +320,7 @@ func (s *Service) Download(ids []string) error {
 				s.fail(id, errors.New("没有兼容版本，请更新主程序或保留当前组件"))
 				return
 			}
-			local := s.local(id)
-			if local.Path != "" && local.Version == "" {
-				local.Version, _ = probeVersion(local.Path, d.VersionArgs)
-			}
+			local := s.local(d)
 			if filepath.Base(a.Binary) != executableName(d.Binary) {
 				s.fail(id, errors.New("清单中的可执行入口与项目不符"))
 				return
@@ -315,7 +329,7 @@ func (s *Service) Download(ids []string) error {
 				s.fail(id, errors.New("更新不能降级当前版本"))
 				return
 			}
-			if local.Path != "" && !local.Managed && explicitSource(local.Source) {
+			if requiresManualUpdate(local) {
 				s.fail(id, errors.New("当前为自定义/外部程序，请先在设置中清空对应路径后再安装应用组件"))
 				return
 			}
@@ -588,7 +602,6 @@ func (s *Service) notifyCheckFailure(err error) {
 // Start 启动后台检查：启动后稍等界面就绪再检查，之后每 6 小时一次。
 func Start(s *Service) {
 	go func() {
-		s.refreshLocal()
 		s.refreshItems()
 		timer := time.NewTimer(2 * time.Second)
 		defer timer.Stop()
@@ -614,9 +627,36 @@ func Close(s *Service) {
 	if s != nil {
 		s.stop()
 		s.Cancel()
+		s.discardOnClose()
 	}
 }
-func explicitSource(src string) bool { return src == "config" || src == "配置指定" }
+func (s *Service) endOperation() {
+	s.mu.Lock()
+	s.busy = false
+	s.applying = false
+	s.cancel = nil
+	s.mu.Unlock()
+	s.discardOnClose()
+}
+func (s *Service) discardOnClose() {
+	if s.life.Err() == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.busy {
+		s.mu.Unlock()
+		return
+	}
+	plans := s.plans
+	s.plans = make(map[string]prepared)
+	s.mu.Unlock()
+	for _, p := range plans {
+		_ = os.RemoveAll(p.Stage)
+	}
+}
+func requiresManualUpdate(local Local) bool {
+	return local.Path != "" && !local.Managed && (local.Source == "config" || local.Source == "配置指定")
+}
 
 func (s *Service) GetTools() []Tool {
 	out := []Tool{}
@@ -712,10 +752,7 @@ func (s *Service) UseUserDirectory(id string) error {
 }
 func (s *Service) refreshLocal() {
 	for _, d := range s.defs() {
-		v := s.local(d.ID)
-		if v.Path != "" && v.Version == "" {
-			v.Version, _ = probeVersion(v.Path, d.VersionArgs)
-		}
+		v := s.local(d)
 		s.mu.Lock()
 		item := s.items[d.ID]
 		item.Current = v.Version
@@ -732,32 +769,43 @@ func (s *Service) ReportRecoveryError(message string) {
 	s.lastError = "恢复上次更新失败：" + message
 }
 
-// ConfirmReady is called after the shared UI and Wails bindings are available.
-func (s *Service) ConfirmReady() error {
+// ConfirmReady reports whether this window has just completed an update restart.
+func (s *Service) ConfirmReady() (bool, error) {
 	s.confirmMu.Lock()
 	defer s.confirmMu.Unlock()
-	if os.Getenv("MEDIA_UPDATE_CONFIRM") != s.opts.DataDir {
-		return nil
+	if s.opts.DataDir == "" || os.Getenv("MEDIA_UPDATE_CONFIRM") != s.opts.DataDir {
+		return false, nil
 	}
-	s.mu.Lock()
-	records := make(map[string]receipt, len(s.records))
-	for k, v := range s.records {
-		records[k] = v
+	journal, err := os.ReadFile(filepath.Join(s.opts.DataDir, "transaction.json"))
+	if err != nil {
+		return false, err
 	}
-	s.mu.Unlock()
-	for id, r := range records {
+	var t transaction
+	if err = json.Unmarshal(journal, &t); err != nil {
+		return false, err
+	}
+	if t.Dir != s.opts.DataDir {
+		return false, errors.New("更新日志路径不匹配")
+	}
+	for id, r := range t.Records {
+		// Old receipts may refer to a manually replaced or removed component.
+		if !t.updatedComponent(r.Path) {
+			continue
+		}
 		d, ok := s.def(id)
 		if !ok {
 			continue
 		}
 		v, err := probeVersion(r.Path, d.VersionArgs)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if Compare(v, r.Version) != 0 {
-			return errors.New("更新后组件版本验证失败")
+			return false, errors.New("更新后组件版本验证失败")
 		}
 	}
-	ConfirmStartup(s.opts.DataDir)
-	return nil
+	if err := ConfirmStartup(s.opts.DataDir); err != nil {
+		return false, err
+	}
+	return true, nil
 }

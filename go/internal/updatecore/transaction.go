@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 type operation struct {
 	Target, New, Backup string
+	Stage, Landing      string // download directory and optional target-volume copy
 	HadOld              bool
 }
 type transaction struct {
@@ -25,6 +27,15 @@ type transaction struct {
 	OldRecords map[string]receipt
 	Records    map[string]receipt
 	Phase      string
+}
+
+func (t *transaction) updatedComponent(path string) bool {
+	for _, op := range t.Ops {
+		if op.Target != t.App && under(op.Target, path) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) Apply(ids []string) error {
@@ -57,11 +68,9 @@ func (s *Service) Apply(ids []string) error {
 	return nil
 }
 func (s *Service) applyPrepared(plans []prepared) {
+	defer s.endOperation()
 	if err := s.validatePlan(plans); err != nil {
 		s.fail(plans[0].ID, err)
-		s.mu.Lock()
-		s.busy = false
-		s.mu.Unlock()
 		return
 	}
 	ids := []string{}
@@ -73,7 +82,6 @@ func (s *Service) applyPrepared(plans []prepared) {
 	s.mu.Lock()
 	s.cancel = cancel
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.busy = false; s.applying = false; s.cancel = nil; s.mu.Unlock() }()
 	release := func() {}
 	for s.opts.Reserve != nil {
 		fn, err := s.opts.Reserve(ids)
@@ -130,10 +138,7 @@ func (s *Service) applyPrepared(plans []prepared) {
 			s.fail(p.ID, errors.New("所选更新之间的协议不兼容"))
 			return
 		}
-		current := s.local(p.ID)
-		if current.Path != "" && current.Version == "" {
-			current.Version, _ = probeVersion(current.Path, d.VersionArgs)
-		}
+		current := s.local(d)
 		if current.Path != p.Original.Path || current.Version != p.Original.Version {
 			s.fail(p.ID, errors.New("程序路径或版本已改变，请重新下载更新"))
 			return
@@ -149,7 +154,7 @@ func (s *Service) applyPrepared(plans []prepared) {
 			s.fail(p.ID, statErr)
 			return
 		}
-		t.Ops = append(t.Ops, operation{Target: p.Target, New: root, Backup: backup, HadOld: statErr == nil})
+		t.Ops = append(t.Ops, operation{Target: p.Target, New: root, Backup: backup, Stage: p.Stage, HadOld: statErr == nil})
 		if p.ID == "app" {
 			t.App = p.Target
 			rel, _ := filepath.Rel(root, p.Binary)
@@ -163,10 +168,7 @@ func (s *Service) applyPrepared(plans []prepared) {
 			t.Records[p.ID] = receipt{ID: p.ID, Project: s.opts.Project, Version: p.Release.Version, Revision: p.Release.Revision, SHA256: p.Asset.SHA256, Path: filepath.Join(p.Target, rel)}
 		}
 	}
-	if err := atomicJSON(filepath.Join(t.Dir, "transaction.json"), t); err != nil {
-		s.fail(ids[0], err)
-		return
-	}
+	journal := filepath.Join(t.Dir, "transaction.json")
 	if t.App != "" {
 		// The helper copy lives outside the install target and survives its replacement.
 		exe, err := os.Executable()
@@ -179,22 +181,28 @@ func (s *Service) applyPrepared(plans []prepared) {
 			s.fail("app", err)
 			return
 		}
-		cmd := exec.Command(helper, "--apply-update", filepath.Join(t.Dir, "transaction.json"))
+		if err = atomicJSON(journal, t); err != nil {
+			s.fail("app", err)
+			return
+		}
+		cmd := exec.Command(helper, "--apply-update", journal)
 		hide(cmd)
 		// Release before helper attempts to lock. The persisted transaction blocks a second update.
 		lock.Close()
 		if err = cmd.Start(); err != nil {
-			os.Remove(filepath.Join(t.Dir, "transaction.json"))
+			os.Remove(journal)
 			s.fail("app", err)
 			return
 		}
 		_ = cmd.Process.Release()
+		s.forgetPlans(plans) // The helper owns these directories after handoff.
 		s.set("app", "restarting", "正在退出并替换程序")
 		if s.opts.Quit != nil {
 			s.opts.Quit()
 		}
 		return
 	}
+	s.forgetPlans(plans)
 	err = execute(&t)
 	if err == nil {
 		for _, p := range plans {
@@ -239,15 +247,16 @@ func (s *Service) applyPrepared(plans []prepared) {
 		s.fail(ids[0], err)
 		return
 	}
+	for _, p := range plans {
+		s.set(p.ID, "installed", "已更新并验证")
+	}
+	s.refreshLocal()
+}
+func (s *Service) forgetPlans(plans []prepared) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, p := range plans {
 		delete(s.plans, p.ID)
-	}
-	s.mu.Unlock()
-	for _, p := range plans {
-		os.RemoveAll(p.Stage)
-		s.set(p.ID, "installed", "已更新并验证")
-		s.refreshLocal()
 	}
 }
 func copyFile(from, to string) error {
@@ -272,23 +281,61 @@ func execute(t *transaction) error {
 	if err := atomicJSON(filepath.Join(t.Dir, "transaction.json"), t); err != nil {
 		return err
 	}
-	for _, op := range t.Ops {
+	for i := range t.Ops {
+		op := &t.Ops[i]
 		if op.HadOld {
 			if err := retryRename(op.Target, op.Backup); err != nil {
 				return err
 			}
 		}
-		if err := retryRename(op.New, op.Target); err != nil {
+		err := retryRename(op.New, op.Target)
+		if errors.Is(err, crossDeviceErr) {
+			err = installAcrossVolumes(t, op)
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return atomicJSON(filepath.Join(t.Dir, "installed.json"), t.Records)
 }
+
+const landingPrefix = "media-update-install-"
+
+// A target on a different volume needs a complete local copy before the final rename.
+// Journal its location so recovery also handles an interruption during the copy.
+func installAcrossVolumes(t *transaction, op *operation) error {
+	from := op.New
+	info, err := os.Lstat(from)
+	if err != nil {
+		return err
+	}
+	op.Landing, err = os.MkdirTemp(filepath.Dir(op.Target), landingPrefix)
+	if err != nil {
+		return err
+	}
+	op.New = filepath.Join(op.Landing, "payload")
+	if err = atomicJSON(filepath.Join(t.Dir, "transaction.json"), t); err != nil {
+		return err
+	}
+	switch {
+	case info.IsDir():
+		err = os.CopyFS(op.New, os.DirFS(from))
+	case info.Mode().IsRegular():
+		err = copyFile(from, op.New)
+	default:
+		return fmt.Errorf("不支持的更新目标类型：%s", from)
+	}
+	if err != nil {
+		return err
+	}
+	return retryRename(op.New, op.Target)
+}
+
 func retryRename(from, to string) error {
 	var err error
 	for i := 0; i < 30; i++ {
-		if err = os.Rename(from, to); err == nil {
-			return nil
+		if err = os.Rename(from, to); err == nil || errors.Is(err, crossDeviceErr) || os.IsNotExist(err) {
+			return err
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -316,7 +363,7 @@ func rollback(t *transaction) error {
 		return err
 	}
 	_ = atomicJSON(filepath.Join(t.Dir, "result.json"), "上次更新失败，已恢复旧版")
-	return os.Remove(filepath.Join(t.Dir, "transaction.json"))
+	return cleanTransaction(t)
 }
 func finish(t *transaction) error {
 	t.Phase = "committed"
@@ -329,12 +376,34 @@ func finish(t *transaction) error {
 		}
 	}
 	_ = atomicJSON(filepath.Join(t.Dir, "result.json"), "更新成功，已验证新程序")
+	return cleanTransaction(t)
+}
+
+func cleanTransaction(t *transaction) error {
+	for _, op := range t.Ops {
+		if err := removeUpdateDir(op.Stage, os.TempDir(), stagePrefix); err != nil {
+			return err
+		}
+		if err := removeUpdateDir(op.Landing, filepath.Dir(op.Target), landingPrefix); err != nil {
+			return err
+		}
+	}
 	return os.Remove(filepath.Join(t.Dir, "transaction.json"))
+}
+
+func removeUpdateDir(dir, parent, prefix string) error {
+	if dir == "" { // older journals don't record staging directories
+		return nil
+	}
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) != filepath.Clean(parent) || !strings.HasPrefix(filepath.Base(dir), prefix) {
+		return fmt.Errorf("无效的更新暂存目录：%s", dir)
+	}
+	return os.RemoveAll(dir)
 }
 func launchApp(target, dir string) (*os.Process, error) {
 	cmd := exec.Command(target)
 	cmd.Env = append(os.Environ(), "MEDIA_UPDATE_CONFIRM="+dir)
-	hide(cmd)
+	configureAppLaunch(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -363,7 +432,7 @@ func RunHelper() bool {
 	}
 	if alive(t.PID) {
 		_ = atomicJSON(filepath.Join(t.Dir, "result.json"), "主程序未退出，更新已取消")
-		_ = os.Remove(path)
+		_ = cleanTransaction(&t)
 		return true
 	}
 	lock, err := lockFile(filepath.Join(t.Dir, "install.lock"))
@@ -410,11 +479,14 @@ func RunHelper() bool {
 	}
 	return true
 }
-func ConfirmStartup(dir string) {
+func ConfirmStartup(dir string) error {
 	if dir != "" && os.Getenv("MEDIA_UPDATE_CONFIRM") == dir {
-		_ = atomicWrite(filepath.Join(dir, "healthy"), []byte("ok"))
-		_ = os.Unsetenv("MEDIA_UPDATE_CONFIRM")
+		if err := atomicWrite(filepath.Join(dir, "healthy"), []byte("ok")); err != nil {
+			return err
+		}
+		return os.Unsetenv("MEDIA_UPDATE_CONFIRM")
 	}
+	return nil
 }
 
 // Recover only handles interrupted transactions when no helper owns the lock.
@@ -467,14 +539,14 @@ func (s *Service) validatePlan(plans []prepared) error {
 				v = next.Release.Version
 				protocol = next.Release.Protocol
 			} else {
-				local := s.local(id)
+				local := s.local(d)
 				if local.Path == "" && req.Optional {
 					continue
 				}
-				v = local.Version
-				if v == "" && local.Path != "" {
-					v, _ = probeVersion(local.Path, d.VersionArgs)
+				if local.Indirect && req.Optional && req.Min == "" && req.Max == "" && protocol == req.Protocol {
+					continue
 				}
+				v = local.Version
 			}
 			if v == "" || protocol != req.Protocol || (req.Min != "" && Compare(v, req.Min) < 0) || (req.Max != "" && Compare(v, req.Max) >= 0) {
 				return fmt.Errorf("%s 需要兼容的 %s，请同时选择该组件更新", p.ID, id)

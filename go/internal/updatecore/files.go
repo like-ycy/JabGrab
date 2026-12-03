@@ -108,6 +108,9 @@ func under(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
+
+const stagePrefix = "media-update-"
+
 func downloadExtract(ctx context.Context, a Asset, target string, source Source, progress func(int64)) (stage string, err error) {
 	parent := filepath.Dir(target)
 	if err = os.MkdirAll(parent, 0755); err != nil {
@@ -116,7 +119,7 @@ func downloadExtract(ctx context.Context, a Asset, target string, source Source,
 	if info, e := os.Lstat(target); e == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("拒绝替换符号链接目标")
 	}
-	stage, err = os.MkdirTemp(parent, ".update-stage-")
+	stage, err = os.MkdirTemp("", stagePrefix)
 	if err != nil {
 		return "", err
 	}

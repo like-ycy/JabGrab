@@ -56,6 +56,9 @@ func (a *App) initUpdates() {
 			if len(argv) == 0 {
 				return updatecore.Local{}
 			}
+			if len(argv) > 1 {
+				return updatecore.Local{Path: argv[0], Source: src, Indirect: true}
+			}
 			if v.Path == argv[0] && v.Path != "" {
 				return v
 			}

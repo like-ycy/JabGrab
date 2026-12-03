@@ -22,7 +22,7 @@
   .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 8px 30px #0004;z-index:1000;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
   @media(prefers-color-scheme:dark){:host{color:#e2e8f0}dialog,button{background:#192232;color:#e2e8f0;border-color:#3a4658}.item{border-color:#3a4658}.meta,.notes{color:#a4b2c6}button:hover{background:#25344c}.error{color:#fda29b}.ok{color:#75e0a7}}
-  </style><dialog><header><h2>软件更新</h2><button id="later">稍后</button></header><main><div id="list"></div><div class="error" id="error"></div><div class="ok" id="ok"></div><div class="actions"><button class="primary" id="update">立即更新</button><button id="page">打开发布页下载</button><button id="cancel">取消下载</button></div><div class="actions" id="restartBar" style="display:none"><span class="meta" id="restartText"></span><button class="primary" id="restartYes">立即重启</button><button id="restartNo">暂不重启</button></div></main></dialog><div class="toast" id="toast"></div>`;
+  </style><dialog><header><h2>软件更新</h2><button id="later">稍后</button></header><main><div id="list"></div><div class="error" id="error"></div><div class="ok" id="ok"></div><div class="actions"><button class="primary" id="update">立即更新</button><button id="cancel">取消下载</button></div><div class="actions" id="restartBar" style="display:none"><span class="meta" id="restartText"></span><button class="primary" id="restartYes">立即重启</button><button id="restartNo">暂不重启</button></div></main></dialog><div class="toast" id="toast"></div>`;
   const $ = s => root.querySelector(s);
   const api = () => window.go?.updatecore?.Service;
   const dialog = $('dialog');
@@ -32,9 +32,8 @@
   const sleep = ms => new Promise(done => setTimeout(done, ms));
   const text = (el, value) => { el.textContent = value || ''; };
   const items = () => (state?.items || []).filter(x => focus.has(x.id));
-  // 只有由程序自己管理的安装位置才能直接替换；外部路径交给设置页处理。
-  const managed = new Set(['当前程序', 'component', 'bundled', '组件', '随包', '应用管理']);
-  const available = s => (s?.items || []).filter(x => x.state === 'available' && (!x.path || managed.has(x.source)));
+  const available = s => (s?.items || []).filter(x => x.state === 'available');
+  const installable = () => items().filter(x => !x.manualOnly && ['available', 'ready', 'failed'].includes(x.state));
   const keyOf = list => list.map(x => x.id + ':' + (x.latest || '')).join('|');
   function toast(message) {
     const el = $('#toast');
@@ -59,7 +58,7 @@
       const status = document.createElement('span'); status.className = 'meta'; text(status, labels[item.state] || item.state);
       row.append(name, status); box.append(row);
       const meta = document.createElement('div'); meta.className = 'meta';
-      text(meta, `当前 ${item.current || '未安装'} → 最新 ${item.latest || '未知'}${item.size ? ' · ' + (item.size / 1048576).toFixed(1) + ' MB' : ''}`);
+      text(meta, `当前 ${item.current || (item.path ? '版本未知' : '未安装')} → 最新 ${item.latest || '未知'}${item.size ? ' · ' + (item.size / 1048576).toFixed(1) + ' MB' : ''}`);
       box.append(meta);
       if (item.message) { const p = document.createElement('div'); p.className = 'meta'; text(p, item.message); box.append(p); }
       if (item.notes) {
@@ -71,11 +70,15 @@
       if (item.state === 'downloading') {
         const bar = document.createElement('progress'); bar.max = item.size || 1; bar.value = item.downloaded; box.append(bar);
       }
+      if (/^https:\/\/github\.com\//.test(item.page || '')) {
+        const page = document.createElement('button'); text(page, '打开发布页下载');
+        page.disabled = busy;
+        page.onclick = () => window.runtime?.BrowserOpenURL(item.page);
+        box.append(page);
+      }
       list.append(box);
     }
-    const active = focus.size > 0;
-    $('#update').disabled = busy || !active || Boolean(pending);
-    $('#page').disabled = busy || !items().some(x => x.page);
+    $('#update').disabled = busy || !installable().length || Boolean(pending);
     $('#cancel').disabled = !busy;
     $('#restartBar').style.display = pending ? 'flex' : 'none';
     $('#restartYes').disabled = busy;
@@ -109,7 +112,8 @@
   }
   async function run() {
     if (!api() || busy || !focus.size || pending) return;
-    const ids = [...focus];
+    const ids = installable().map(x => x.id);
+    if (!ids.length) return;
     busy = true; cancelled = false; error = ''; ok = ''; render();
     try {
       let ready;
@@ -164,10 +168,6 @@
     ok = '已取消重启，更新包已丢弃，可稍后重新更新';
     render();
   }
-  function openPage() {
-    const item = items().find(x => /^https:\/\/github\.com\//.test(x.page || ''));
-    if (item) window.runtime?.BrowserOpenURL(item.page);
-  }
   function maybeOpen(s) {
     if (dialog.open || s.busy) return;
     const list = available(s).filter(x => x.path);
@@ -179,7 +179,9 @@
   }
   async function refresh() {
     if (!api()) return;
-    try { await api().ConfirmReady(); } catch { /* ignore */ }
+    try {
+      if (await api().ConfirmReady()) window.runtime?.WindowShow?.();
+    } catch { /* retry startup confirmation on the next refresh */ }
     try {
       state = await api().GetState();
       render();
@@ -205,7 +207,6 @@
   $('#update').onclick = () => run();
   $('#restartYes').onclick = () => restartNow();
   $('#restartNo').onclick = () => restartLater();
-  $('#page').onclick = openPage;
   $('#cancel').onclick = () => { cancelled = true; if (api()) api().Cancel().catch(() => undefined); };
   dialog.addEventListener('close', () => { if (pending) void restartLater(); });
   setInterval(refresh, 1500);

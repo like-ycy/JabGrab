@@ -3,14 +3,22 @@
 package updatecore
 
 import (
-	"golang.org/x/sys/windows"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
+const crossDeviceErr = windows.ERROR_NOT_SAME_DEVICE
+
 func hide(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | 0x00000200}
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP}
+}
+func configureAppLaunch(cmd *exec.Cmd) {
+	cmd.Dir = filepath.Dir(cmd.Path)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 }
 func executable(info os.FileInfo) bool { return true }
 func replaceFile(from, to string) error {
