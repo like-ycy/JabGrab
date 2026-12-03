@@ -56,17 +56,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: 校验发布标签
+      - name: 确定主程序版本
         shell: bash
         run: |
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
-            echo "手动触发：跳过标签校验，产物仅作为 artifact 保留"
-            exit 0
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+              echo "发布标签必须形如 vMAJOR.MINOR.PATCH"
+              exit 1
+            }
+            tag="$GITHUB_REF_NAME"
+            echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          else
+            tag="$(git describe --tags --match 'v[0-9]*' --exact-match 2>/dev/null || echo 0.0.0-dev)"
           fi
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "发布标签必须形如 vMAJOR.MINOR.PATCH"
-            exit 1
-          }
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@v7
         with:
@@ -107,17 +110,11 @@ jobs:
       # 本地构建不设 RELEASE_TAG，prebuild.sh 会保持仓库里的空清单。
       - name: Build (macOS)
         if: runner.os == 'macOS'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
         run: tools/build.sh --full
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
         run: .\tools\build.ps1 -Full
 
       # 结构断言：目录名或组件位置对不上时，用户那边表现为「未找到组件」，
@@ -126,7 +123,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          version="$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || echo 0.0.0-dev)"
+          version="$VERSION"
           lite="dist/release/jabgrab_${version}_darwin_${{ matrix.goarch }}.zip"
           full="dist/release/jabgrab_${version}_full_darwin_${{ matrix.goarch }}.zip"
           test -f "$lite" && test -f "$full" || { echo "缺少归档"; ls -R dist/release; exit 1; }
@@ -157,8 +154,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.Substring(1) } else { (git describe --tags --exact-match 2>$null) -replace '^v','' }
-          if (-not $version) { $version = '0.0.0-dev' }
+          $version = $env:VERSION
           $lite = "dist\release\jabgrab_${version}_windows_amd64.zip"
           $full = "dist\release\jabgrab_${version}_full_windows_amd64.zip"
           foreach ($p in @($lite, $full)) { if (-not (Test-Path $p)) { throw "缺少归档：$p" } }
