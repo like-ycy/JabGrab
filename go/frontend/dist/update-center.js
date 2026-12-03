@@ -22,12 +22,12 @@
   .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 8px 30px #0004;z-index:1000;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
   @media(prefers-color-scheme:dark){:host{color:#e2e8f0}dialog,button{background:#192232;color:#e2e8f0;border-color:#3a4658}.item{border-color:#3a4658}.meta,.notes{color:#a4b2c6}button:hover{background:#25344c}.error{color:#fda29b}.ok{color:#75e0a7}}
-  </style><dialog><header><h2>软件更新</h2><button id="later">稍后</button></header><main><div id="list"></div><div class="error" id="error"></div><div class="ok" id="ok"></div><div class="actions"><button class="primary" id="direct">直接更新</button><button id="mirror">镜像更新</button><button id="page">打开发布页下载</button><button id="cancel">取消下载</button></div></main></dialog><div class="toast" id="toast"></div>`;
+  </style><dialog><header><h2>软件更新</h2><button id="later">稍后</button></header><main><div id="list"></div><div class="error" id="error"></div><div class="ok" id="ok"></div><div class="actions"><button class="primary" id="update">立即更新</button><button id="page">打开发布页下载</button><button id="cancel">取消下载</button></div><div class="actions" id="restartBar" style="display:none"><span class="meta" id="restartText"></span><button class="primary" id="restartYes">立即重启</button><button id="restartNo">暂不重启</button></div></main></dialog><div class="toast" id="toast"></div>`;
   const $ = s => root.querySelector(s);
   const api = () => window.go?.updatecore?.Service;
   const dialog = $('dialog');
   const labels = {available: '可更新', downloading: '正在下载', ready: '准备应用', waiting: '等待任务结束', failed: '失败', installed: '更新成功', restarting: '正在重启'};
-  let state = null, focus = new Set(), error = '', ok = '', busy = false, toastTimer = 0;
+  let state = null, focus = new Set(), error = '', ok = '', busy = false, toastTimer = 0, pending = null, cancelled = false;
   const dismissed = new Set();
   const sleep = ms => new Promise(done => setTimeout(done, ms));
   const text = (el, value) => { el.textContent = value || ''; };
@@ -74,10 +74,13 @@
       list.append(box);
     }
     const active = focus.size > 0;
-    $('#direct').disabled = busy || !active;
-    $('#mirror').disabled = busy || !active;
+    $('#update').disabled = busy || !active || Boolean(pending);
     $('#page').disabled = busy || !items().some(x => x.page);
     $('#cancel').disabled = !busy;
+    $('#restartBar').style.display = pending ? 'flex' : 'none';
+    $('#restartYes').disabled = busy;
+    $('#restartNo').disabled = busy;
+    text($('#restartText'), pending ? '下载完成，是否立即重启程序完成更新？' : '');
     text($('#error'), error);
     text($('#ok'), ok);
   }
@@ -90,24 +93,43 @@
     }
     throw new Error('更新超时，请稍后在设置中重试');
   }
-  async function run(mode) {
-    if (!api() || busy || !focus.size) return;
+  async function downloadWith(mode, ids) {
+    await api().SetSource({mode, mirror: ''});
+    await api().Download(ids);
+    state = await waitIdle();
+    try { await api().SetSource({mode: 'direct', mirror: ''}); } catch { /* ignore */ }
+    const failed = (state.items || []).filter(x => ids.includes(x.id) && x.state === 'failed');
+    if (failed.length) throw new Error(failed[0].message || '下载失败');
+    const ready = ids.filter(id => {
+      const item = (state.items || []).find(x => x.id === id);
+      return item && (item.state === 'ready' || item.state === 'installed');
+    });
+    if (ready.length !== ids.length) throw new Error('更新包尚未准备好');
+    return ready;
+  }
+  async function run() {
+    if (!api() || busy || !focus.size || pending) return;
     const ids = [...focus];
-    busy = true; error = ''; ok = ''; render();
+    busy = true; cancelled = false; error = ''; ok = ''; render();
     try {
-      await api().SetSource({mode, mirror: ''});
-      await api().Download(ids);
-      state = await waitIdle();
-      const failed = (state.items || []).filter(x => focus.has(x.id) && x.state === 'failed');
-      if (failed.length) throw new Error(failed[0].message || '下载失败');
-      const ready = ids.filter(id => {
-        const item = (state.items || []).find(x => x.id === id);
-        return item && (item.state === 'ready' || item.state === 'installed');
-      });
-      if (!ready.length) throw new Error('更新包尚未准备好');
+      let ready;
+      try {
+        ready = await downloadWith('direct', ids);
+      } catch (e) {
+        if (cancelled) throw e;
+        error = '直连下载失败，正在改用镜像…'; render();
+        ready = await downloadWith('mirror', ids);
+      }
+      error = '';
+      if (ready.includes('app')) {
+        // 主程序替换会退出进程，先等用户确认是否现在重启。
+        pending = ready;
+        render();
+        return;
+      }
       await api().Apply(ready);
       state = await waitIdle();
-      const broken = (state.items || []).filter(x => focus.has(x.id) && x.state === 'failed');
+      const broken = (state.items || []).filter(x => ready.includes(x.id) && x.state === 'failed');
       if (broken.length) throw new Error(broken[0].message || '更新失败');
       ok = '更新完成';
     } catch (e) {
@@ -117,6 +139,30 @@
       try { state = await api().GetState(); } catch { /* ignore */ }
       render();
     }
+  }
+  async function restartNow() {
+    if (!api() || !pending || busy) return;
+    const ids = pending; pending = null; busy = true; error = ''; ok = ''; render();
+    try {
+      await api().Apply(ids);
+      state = await waitIdle();
+      const broken = (state.items || []).filter(x => ids.includes(x.id) && x.state === 'failed');
+      if (broken.length) throw new Error(broken[0].message || '更新失败');
+      ok = '更新完成，正在重启程序';
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+      try { state = await api().GetState(); } catch { /* ignore */ }
+      render();
+    }
+  }
+  async function restartLater() {
+    if (!pending) return;
+    const ids = pending; pending = null; error = '';
+    try { await api()?.Discard(ids); } catch { /* ignore */ }
+    ok = '已取消重启，更新包已丢弃，可稍后重新更新';
+    render();
   }
   function openPage() {
     const item = items().find(x => /^https:\/\/github\.com\//.test(x.page || ''));
@@ -156,10 +202,12 @@
   };
   window.openUpdateCenter = () => window.checkForUpdates();
   $('#later').onclick = () => dialog.close();
-  $('#direct').onclick = () => run('direct');
-  $('#mirror').onclick = () => run('mirror');
+  $('#update').onclick = () => run();
+  $('#restartYes').onclick = () => restartNow();
+  $('#restartNo').onclick = () => restartLater();
   $('#page').onclick = openPage;
-  $('#cancel').onclick = () => { if (api()) api().Cancel().catch(() => undefined); };
+  $('#cancel').onclick = () => { cancelled = true; if (api()) api().Cancel().catch(() => undefined); };
+  dialog.addEventListener('close', () => { if (pending) void restartLater(); });
   setInterval(refresh, 1500);
   setTimeout(refresh, 800);
 })();

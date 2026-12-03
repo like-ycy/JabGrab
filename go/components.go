@@ -127,10 +127,7 @@ func (a *App) InstallComponent(name string) error {
 	if _, ok := findComponentDef(name); !ok {
 		return fmt.Errorf("未知组件：%s", name)
 	}
-	if err := a.Updates.Check(); err != nil {
-		return err
-	}
-	return a.Updates.Download([]string{name})
+	return a.Updates.Install([]string{name})
 }
 func (a *App) RemoveComponent(name string) error {
 	if a.Updates != nil && a.Updates.Managed(name).Path != "" {

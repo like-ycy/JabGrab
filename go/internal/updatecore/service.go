@@ -25,6 +25,7 @@ type Service struct {
 	source      Source
 	index       Index
 	checked     time.Time
+	lastAttempt time.Time
 	lastError   string
 	items       map[string]Item
 	plans       map[string]prepared
@@ -54,6 +55,14 @@ func New(o Options) *Service {
 	}
 	if b, err := os.ReadFile(filepath.Join(o.DataDir, "result.json")); err == nil {
 		_ = json.Unmarshal(b, &s.result)
+	}
+	if b, err := os.ReadFile(filepath.Join(o.DataDir, "last-check.json")); err == nil {
+		var v struct {
+			Time time.Time `json:"time"`
+		}
+		if json.Unmarshal(b, &v) == nil {
+			s.lastAttempt = v.Time
+		}
 	}
 	if b, e := os.ReadFile(filepath.Join(o.DataDir, "install-location.json")); e == nil {
 		_ = json.Unmarshal(b, &s.userInstall)
@@ -127,6 +136,7 @@ func (s *Service) SetSource(source Source) error {
 const checkAttemptTimeout = 15 * time.Second
 
 func (s *Service) Check() error {
+	now := time.Now()
 	s.mu.Lock()
 	if s.busy {
 		s.mu.Unlock()
@@ -134,7 +144,10 @@ func (s *Service) Check() error {
 	}
 	s.busy = true
 	s.lastError = ""
+	s.lastAttempt = now
 	s.mu.Unlock()
+	// 检测时间无论成败都落盘：这样断网重试也会遵守 6 小时内不重复检测。
+	_ = atomicJSON(filepath.Join(s.opts.DataDir, "last-check.json"), map[string]string{"time": now.Format(time.RFC3339)})
 	defer func() { s.mu.Lock(); s.busy = false; s.mu.Unlock() }()
 	raw := "https://github.com/" + s.opts.Repo + "/releases/download/updates-stable/update-index.json"
 	if s.opts.IndexURL != "" {
@@ -424,7 +437,155 @@ func (s *Service) fail(id string, err error) {
 	s.mu.Unlock()
 }
 
-// Start checks asynchronously; it must be called after app initialization.
+// checkInterval 是后台自动检查的间隔，也是启动后重复检查的冷却窗口。
+const checkInterval = 6 * time.Hour
+
+// BackgroundCheck 在后台检查更新；发现新版本后由界面弹窗询问用户是否更新。
+// 距上次尝试不足 checkInterval 时直接跳过，不发起网络请求。
+func (s *Service) BackgroundCheck() {
+	if !s.due() {
+		return
+	}
+	if err := s.Check(); err != nil {
+		s.notifyCheckFailure(err)
+	}
+}
+
+// Install 供用户手动安装缺失组件：先取最新清单，再下载并应用。
+func (s *Service) Install(ids []string) error {
+	if len(ids) == 0 {
+		return errors.New("请选择更新项")
+	}
+	if err := s.Check(); err != nil {
+		return err
+	}
+	return s.install(ids)
+}
+
+// Discard 丢弃已下载但用户决定暂不应用（暂不重启）的更新包。
+func (s *Service) Discard(ids []string) error {
+	s.mu.Lock()
+	if s.busy {
+		s.mu.Unlock()
+		return errors.New("更新进行中")
+	}
+	stages := []string{}
+	for _, id := range ids {
+		if p, ok := s.plans[id]; ok {
+			stages = append(stages, p.Stage)
+			delete(s.plans, id)
+			if it, ok := s.items[id]; ok {
+				it.State = "available"
+				s.items[id] = it
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, st := range stages {
+		os.RemoveAll(st)
+	}
+	return nil
+}
+
+func (s *Service) install(ids []string) error {
+	if err := s.downloadPhase(ids, Source{Mode: "direct"}); err != nil {
+		s.logf("直连下载失败，改用镜像：%v", err)
+		if err := s.downloadPhase(ids, Source{Mode: "mirror"}); err != nil {
+			return err
+		}
+	}
+	return s.applyPhase(ids)
+}
+
+func (s *Service) downloadPhase(ids []string, src Source) error {
+	s.mu.Lock()
+	if s.busy {
+		s.mu.Unlock()
+		return errors.New("已有更新操作正在进行")
+	}
+	old := s.source
+	s.source = src
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.source = old
+		s.mu.Unlock()
+	}()
+	if err := s.Download(ids); err != nil {
+		return err
+	}
+	if err := s.waitIdle(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if _, ok := s.plans[id]; !ok {
+			msg := s.items[id].Message
+			if msg == "" {
+				msg = s.lastError
+			}
+			if msg == "" {
+				msg = "更新下载未完成"
+			}
+			return errors.New(msg)
+		}
+	}
+	return nil
+}
+
+func (s *Service) applyPhase(ids []string) error {
+	if err := s.Apply(ids); err != nil {
+		return err
+	}
+	if err := s.waitIdle(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if it := s.items[id]; it.State == "failed" {
+			return errors.New(it.Message)
+		}
+	}
+	return nil
+}
+
+func (s *Service) waitIdle() error {
+	for {
+		s.mu.Lock()
+		busy := s.busy
+		s.mu.Unlock()
+		if !busy {
+			return nil
+		}
+		select {
+		case <-s.life.Done():
+			return errors.New("更新已取消")
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+func (s *Service) due() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last := s.lastAttempt
+	if s.checked.After(last) {
+		last = s.checked
+	}
+	return last.IsZero() || time.Since(last) >= checkInterval
+}
+
+func (s *Service) notifyCheckFailure(err error) {
+	msg := fmt.Sprintf("GitHub 直连与备用镜像均无法获取更新信息。\n\n%v\n\n请检查网络后重启应用重试，或手动下载：\nhttps://github.com/%s/releases", err, s.opts.Repo)
+	s.logf("%s", msg)
+	if s.opts.Notify != nil {
+		s.opts.Notify("更新检查失败", msg)
+	}
+}
+
+// Start 启动后台检查：启动后稍等界面就绪再检查，之后每 6 小时一次。
 func Start(s *Service) {
 	go func() {
 		s.refreshLocal()
@@ -436,20 +597,15 @@ func Start(s *Service) {
 			return
 		case <-timer.C:
 		}
-		s.mu.Lock()
-		due := time.Since(s.checked) >= 6*time.Hour
-		s.mu.Unlock()
-		if due {
-			_ = s.Check()
-		}
-		ticker := time.NewTicker(6 * time.Hour)
+		s.BackgroundCheck()
+		ticker := time.NewTicker(checkInterval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-s.life.Done():
 				return
 			case <-ticker.C:
-				_ = s.Check()
+				s.BackgroundCheck()
 			}
 		}
 	}()

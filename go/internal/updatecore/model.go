@@ -125,6 +125,8 @@ type Options struct {
 	LegacyMirror string
 	// Log 可选：记录更新检查的直连/镜像回退等诊断信息。
 	Log func(format string, args ...any)
+	// Notify 可选：自动检查时直连和镜像都失败，用原生小对话框提醒用户手动处理。
+	Notify func(title, message string)
 }
 type Item struct {
 	ID         string `json:"id"`
