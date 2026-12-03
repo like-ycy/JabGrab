@@ -9,4 +9,4 @@ CI 打进发布包之前会覆盖这一行（见 .github/workflows/release.yml �
 「可更新」，而构建一片绿。
 """
 
-__version__ = "0.9.9"
+__version__ = "0.9.10"
