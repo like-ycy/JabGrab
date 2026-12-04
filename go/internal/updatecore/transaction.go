@@ -381,6 +381,9 @@ func finish(t *transaction) error {
 
 func cleanTransaction(t *transaction) error {
 	for _, op := range t.Ops {
+		if err := cleanLegacyOperation(op); err != nil {
+			return err
+		}
 		if err := removeUpdateDir(op.Stage, os.TempDir(), stagePrefix); err != nil {
 			return err
 		}

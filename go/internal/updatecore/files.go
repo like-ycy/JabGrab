@@ -191,6 +191,9 @@ func downloadExtract(ctx context.Context, a Asset, target string, source Source,
 	if err = Extract(file.Name(), stage); err != nil {
 		return stage, err
 	}
+	if err = os.Remove(file.Name()); err != nil {
+		return stage, err
+	}
 	return stage, nil
 }
 

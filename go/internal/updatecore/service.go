@@ -46,8 +46,8 @@ func New(o Options) *Service {
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(o.DataDir, "index.json")); err == nil {
-		s.index, _ = decodeIndex(b, o.PublicKey, o.Project)
-		if s.index.Sequence > 0 {
+		if index, err := decodeIndex(b, o.PublicKey, o.Project); err == nil {
+			s.index = index
 			if info, e := os.Stat(filepath.Join(o.DataDir, "index.json")); e == nil {
 				s.checked = info.ModTime()
 			}
@@ -83,19 +83,20 @@ func (s *Service) def(id string) (Component, bool) {
 	}
 	return Component{}, false
 }
-func (s *Service) local(d Component) Local {
+func (s *Service) locate(d Component) Local {
 	if d.ID == "app" {
 		p, _ := os.Executable()
 		return Local{Path: p, Source: "当前程序", Version: s.opts.Version, Managed: true}
 	}
 	// Application resolver owns explicit overrides and legacy discovery.
-	var v Local
 	if s.opts.Locate != nil {
-		v = s.opts.Locate(d.ID)
-	} else {
-		v = s.Managed(d.ID)
+		return s.opts.Locate(d.ID)
 	}
-	if v.Path != "" && !v.Indirect && (v.Version == "" || v.Managed) {
+	return s.Managed(d.ID)
+}
+func (s *Service) local(d Component) Local {
+	v := s.locate(d)
+	if d.ID != "app" && v.Path != "" && !v.Indirect && (v.Version == "" || v.Managed) {
 		version, _ := probeVersion(v.Path, d.VersionArgs)
 		if Compare(version, v.Version) != 0 {
 			v.Revision = 0
@@ -610,15 +611,24 @@ func Start(s *Service) {
 			return
 		case <-timer.C:
 		}
+		cleanDownloads := func() {
+			if s.cleanLegacyDownloads() {
+				timer.Reset(legacyDownloadTimeout)
+			}
+		}
 		s.BackgroundCheck()
+		cleanDownloads()
 		ticker := time.NewTicker(checkInterval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-s.life.Done():
 				return
+			case <-timer.C:
+				cleanDownloads()
 			case <-ticker.C:
 				s.BackgroundCheck()
+				cleanDownloads()
 			}
 		}
 	}()
@@ -806,6 +816,13 @@ func (s *Service) ConfirmReady() (bool, error) {
 	}
 	if err := ConfirmStartup(s.opts.DataDir); err != nil {
 		return false, err
+	}
+	// When upgrading directly from an old release, its helper still owns the
+	// transaction and will discard the journal without cleaning its downloads.
+	for _, op := range t.Ops {
+		if err := cleanLegacyOperation(op); err != nil {
+			s.logf("清理旧更新包失败：%v", err)
+		}
 	}
 	return true, nil
 }
