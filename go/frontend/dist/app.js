@@ -108,9 +108,12 @@ function bindTabs() {
         btn.addEventListener("click", () => {
             const log = el("log");
             if (log.clientHeight > 0) followLog = logAtBottom(log);
-            document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+            document.querySelectorAll(".tab").forEach((b) => {
+                b.classList.toggle("active", b === btn);
+                if (b === btn) b.setAttribute("aria-current", "page");
+                else b.removeAttribute("aria-current");
+            });
             document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-            btn.classList.add("active");
             el("view-" + btn.dataset.view).classList.add("active");
             if (log.clientHeight > 0 && followLog) log.scrollTop = log.scrollHeight;
         });
@@ -118,14 +121,32 @@ function bindTabs() {
 }
 
 function bindSettingsNav() {
-    document.querySelectorAll("[data-goto]").forEach((btn) => {
+    const scroller = el("settingsScroll");
+    const buttons = Array.from(document.querySelectorAll("[data-goto]"));
+    const sections = buttons.map((btn) => el(btn.dataset.goto));
+    function highlight(index) {
+        buttons.forEach((btn, i) => {
+            if (i === index) btn.setAttribute("aria-current", "location");
+            else btn.removeAttribute("aria-current");
+        });
+    }
+    buttons.forEach((btn, i) => {
         btn.addEventListener("click", () => {
-            const card = el(btn.dataset.goto);
-            if (!card) return;
+            const card = sections[i];
             if (card.tagName === "DETAILS") card.open = true;
-            card.scrollIntoView({ behavior: "smooth", block: "start" });
+            card.scrollIntoView({ block: "start" });
+            highlight(i);
         });
     });
+    scroller.addEventListener("scroll", () => {
+        const top = scroller.getBoundingClientRect().top;
+        const current = buttons.findIndex(btn => btn.hasAttribute("aria-current"));
+        const atEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 2;
+        if (atEnd && current >= 0 && sections[current].getBoundingClientRect().top >= top - 2) return;
+        const next = sections.findIndex(card => card.getBoundingClientRect().top > top + 32);
+        highlight(atEnd || next === -1 ? sections.length - 1 : Math.max(0, next - 1));
+    });
+    highlight(0);
 }
 
 /* ---------- 列表与日志分隔条 ---------- */
@@ -134,7 +155,7 @@ function bindPaneDivider() {
     const panes = el("taskPanes");
     const divider = el("paneDivider");
     const logPanel = el("logPanel");
-    let logHeight = 190;
+    let logHeight = null;
     let drag = null;
 
     const resize = (height) => {
@@ -142,7 +163,8 @@ function bindPaneDivider() {
         const available = panes.clientHeight - divider.offsetHeight;
         const max = Math.max(0, available - 120);
         const min = Math.min(90, max);
-        logHeight = Math.max(min, Math.min(max, height));
+        const requested = height ?? Math.min(logPanel.offsetHeight, available / 3);
+        logHeight = Math.max(min, Math.min(max, requested));
         logPanel.style.flexBasis = logHeight + "px";
         divider.setAttribute("aria-valuemin", String(Math.round(min)));
         divider.setAttribute("aria-valuemax", String(Math.round(max)));
@@ -185,22 +207,27 @@ function bindPaneDivider() {
 function renderEnv(info) {
     const badge = el("envBadge");
     const issues = info.issues || [];
-    badge.textContent = `v${info.appVersion}`;
+    el("appVersion").textContent = `v${info.appVersion}`;
 
     if (issues.length === 0) {
-        badge.title = "JabGrab 应用版本 · 环境就绪";
+        badge.textContent = "环境就绪";
+        badge.title = "环境自检通过";
         badge.className = "env ok";
         el("issueBanner").classList.add("hidden");
     } else {
-        badge.title = `JabGrab 应用版本 · ${issues.length} 项待处理`;
+        badge.textContent = `${issues.length} 项待处理`;
+        badge.title = "定位到环境问题";
         badge.className = "env bad";
         const banner = el("issueBanner");
         banner.textContent = issues.map((s) => "· " + s).join("\n");
         banner.classList.remove("hidden");
     }
 
-    el("txtPath").textContent = info.config.txtPath || "未选择 txt 文件";
-    el("txtPath").classList.toggle("set", !!info.config.txtPath);
+    const { txtPath, saveDir } = info.config;
+    el("txtName").textContent = txtPath ? baseName(txtPath) : "未选择下载清单";
+    el("txtPath").textContent = txtPath || "选择包含视频链接的 TXT 文件";
+    el("txtPath").title = txtPath || "";
+    el("btnOpenDir").title = saveDir ? "打开保存目录：" + saveDir : "打开视频保存目录";
 
     el("dlrHint").textContent = info.dlrPath
         ? `${info.dlrSource}：${info.dlrPath}`
@@ -256,10 +283,10 @@ function queueRender(s) {
 let rowUrls = [];
 let rowSigs = [];
 
-function rowSig(it, running) {
+function rowSig(it, idx, running) {
     return JSON.stringify([
         it.status, it.percent, it.speed, it.eta, it.downloaded, it.totalSize,
-        it.name, it.message, it.path, it.actors, running,
+        it.name, it.message, it.path, it.actors, it.site, idx, running,
     ]);
 }
 
@@ -277,19 +304,16 @@ function renderState(s) {
     const body = el("taskBody");
     const running = !!s.running;
 
-    if (items.length === 0) {
-        body.innerHTML = `<tr class="empty"><td colspan="7">
-            <div class="empty-box">
-                <p>没有可处理的任务，请选择 txt 并确认已启用站点</p>
-                <button class="primary" data-action="pick">选择 txt</button>
-            </div>
-        </td></tr>`;
+    const empty = items.length === 0;
+    body.closest("table").classList.toggle("hidden", empty);
+    el("taskEmpty").classList.toggle("hidden", !empty);
+    el("overall").classList.toggle("hidden", empty);
+    el("taskCount").textContent = String(items.length);
+    setRunning(running, empty);
+    if (empty) {
+        body.replaceChildren();
         rowUrls = [];
         rowSigs = [];
-        setOverallSegments(0, 0, 0);
-        el("summaryText").textContent = "等待开始";
-        el("summaryDetail").textContent = "";
-        setRunning(running);
         return;
     }
 
@@ -297,15 +321,14 @@ function renderState(s) {
     const sameRows =
         urls.length === rowUrls.length && urls.every((u, i) => u === rowUrls[i]);
     if (!sameRows) {
-        body.innerHTML = items.map((it, i) => rowHtml(it, idxs[i], i, running)).join("");
-        rowSigs = items.map((it) => rowSig(it, running));
+        body.innerHTML = items.map((it, i) => `<tr>${rowCells(it, idxs[i], i, running)}</tr>`).join("");
+        rowSigs = items.map((it, i) => rowSig(it, idxs[i], running));
     } else {
         const rows = body.children;
         items.forEach((it, i) => {
-            const sig = rowSig(it, running);
+            const sig = rowSig(it, idxs[i], running);
             if (sig === rowSigs[i]) return;
             rowSigs[i] = sig;
-            rows[i].className = it.status === "failed" ? "row-failed" : "";
             rows[i].innerHTML = rowCells(it, idxs[i], i, running);
         });
     }
@@ -316,12 +339,11 @@ function renderState(s) {
     const n = items.length;
     setOverallSegments((ok / n) * 100, (bad / n) * 100, (cur / n) * 100);
 
-    setRunning(running);
-
+    el("overall").title = `共 ${n} 条，成功（含跳过）${ok} 条，失败或取消 ${bad} 条`;
     if (running) {
-        el("summaryText").textContent = `第 ${s.index} / ${s.total} 条`;
+        el("summaryText").textContent = s.index > 0 ? `第 ${s.index} / ${s.total} 条` : "准备中";
         el("summaryDetail").textContent = current
-            ? `${current.name || ""} · ${(current.percent || 0).toFixed(1)}%`
+            ? `${current.name || "下载中"} · ${formatPercent(current)}`
             : "处理中…";
     } else {
         el("summaryText").textContent = `共 ${s.total} 条，完成 ${ok}${bad ? `，失败/取消 ${bad}` : ""}`;
@@ -329,16 +351,34 @@ function renderState(s) {
     }
 }
 
-function rowHtml(it, i, pos, running) {
-    const cls = it.status === "failed" ? ' class="row-failed"' : "";
-    return `<tr${cls}>${rowCells(it, i, pos, running)}</tr>`;
+// 动作和图标来自固定映射。路径、链接、说明等动态内容只作为转义后的属性值。
+const ACTIONS = {
+    play: ["play", "播放", "path"],
+    reveal: ["folder", "打开文件夹", "path"],
+    copy: ["copy", "复制链接", "url"],
+    retry: ["retry", "重试", "idx"],
+    delete: ["trash", "删除文件和记录", "idx"],
+    remove: ["remove", "移出队列", "idx"],
+};
+
+function taskButton(action, title, value) {
+    const [icon, label, key] = ACTIONS[action];
+    return `<button class="mini" data-action="${action}" data-${key}="${escapeHtml(value)}"
+        title="${escapeHtml(title)}" aria-label="${label}">
+        <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>
+    </button>`;
+}
+
+function formatPercent(item) {
+    return Math.max(0, Math.min(100, Number(item.percent) || 0)).toFixed(1) + "%";
 }
 
 // i 是后端队列里的真实下标（操作回调要用），pos 是当前可见顺序（只用来显示序号）。
 function rowCells(it, i, pos, running) {
     const st = it.status || "pending";
-    const pct = Math.min(100, Number(it.percent || 0));
     const msg = it.message || "";
+    const name = escapeHtml(it.name || it.url || "—");
+    const url = escapeHtml(it.url);
 
     // 状态与进度合并成一列：下载中给进度条；失败永远显示原因（哪怕有过半截进度）；
     // 其余状态显示后端给的说明（已存在 / 取消原因等）。
@@ -347,18 +387,16 @@ function rowCells(it, i, pos, running) {
     const tagText = STATUS_TEXT[st] || st;
     let extra = "";
     if (st === "downloading") {
-        extra = `<div class="bar small"><i style="width:${pct.toFixed(1)}%"></i></div>
-            <div class="progress-meta">
-                <span>${pct.toFixed(1)}%</span>
-                <span>${it.downloaded ? escapeHtml(it.downloaded + " / " + (it.totalSize || "?")) : ""}</span>
-            </div>`;
+        const percent = formatPercent(it);
+        const size = it.downloaded ? it.downloaded + " / " + (it.totalSize || "?") : "";
+        extra = `<strong class="percent">${percent}</strong>
+            <div class="bar small"><i style="width:${percent}"></i></div>
+            <div class="progress-meta" title="${escapeHtml(size)}">${escapeHtml(size)}</div>`;
     } else if (st === "failed") {
         extra = `<div class="state-msg err" title="${escapeHtml(msg)}">${escapeHtml(msg || "未知错误")}</div>`;
     } else if (msg && msg !== tagText) {
         extra = `<div class="state-msg" title="${escapeHtml(msg)}">${escapeHtml(msg)}</div>`;
     }
-
-    const speed = it.speed ? `${it.speed}${it.eta ? " · " + it.eta : ""}` : "";
 
     const actors = Array.isArray(it.actors) ? it.actors.filter(Boolean) : [];
     const actorText = actors.join("、");
@@ -374,40 +412,37 @@ function rowCells(it, i, pos, running) {
     // 有成品又停着时只给「删除」，避免两个按钮都摆着、点「移除」却以为文件也被清了。
     const acts = [];
     if (it.path) {
-        acts.push(`<button class="mini play-btn" data-action="play" data-path="${escapeHtml(it.path)}"
-            title="播放 ${escapeHtml(it.path)}">播放</button>`);
-        acts.push(`<button class="mini reveal-btn" data-action="reveal" data-path="${escapeHtml(it.path)}"
-            title="打开 ${escapeHtml(dirName(it.path))}">文件夹</button>`);
-        if (!running) {
-            acts.push(`<button class="mini ghost danger-text" data-action="delete" data-idx="${i}"
-                title="成品与完成记录移入回收站，并从 txt 清单删除这条 URL">删除</button>`);
-        }
+        acts.push(taskButton("play", "播放 " + it.path, it.path));
+        acts.push(taskButton("reveal", "打开文件夹 " + dirName(it.path), it.path));
     }
-    acts.push(`<button class="mini ghost" data-action="copy" data-url="${escapeHtml(it.url || "")}"
-        title="复制这条 URL">复制</button>`);
+    acts.push(taskButton("copy", "复制这条 URL", it.url));
     if (!running && (st === "failed" || st === "cancelled")) {
-        acts.push(`<button class="mini" data-action="retry" data-idx="${i}" title="只重试这一条">重试</button>`);
+        acts.push(taskButton("retry", "只重试这一条", i));
     }
-    if (running ? FINISHED_STATUS.has(st) : !it.path) {
-        acts.push(`<button class="mini ghost danger-text" data-action="remove" data-idx="${i}"
-            title="从队列移除（没有成品文件，不改 txt）">移除</button>`);
+    if (!running && it.path) {
+        acts.push(taskButton("delete", "成品和完成记录移入回收站，并从 TXT 删除这条 URL", i));
+    } else if (!running || FINISHED_STATUS.has(st)) {
+        acts.push(taskButton("remove", "仅移出队列，保留原文件和 TXT 内容", i));
     }
 
     return `
         <td class="col-idx">${pos + 1}</td>
         <td class="cell-name">
-            <div class="name">${escapeHtml(it.name || "—")}</div>
-            <div class="url" title="${escapeHtml(it.url || "")}">${escapeHtml(it.url || "")}</div>
+            <div class="name" title="${name}">${name}</div>
+            ${it.name && url ? `<div class="url" title="${url}">${url}</div>` : ""}
         </td>
         <td class="col-actor cell-actor">${actorCell}</td>
-        <td class="col-site"><span class="tag">${escapeHtml(it.site || "-")}</span></td>
+        <td class="col-site"><span title="${escapeHtml(it.site || "")}">${escapeHtml(it.site || "—")}</span></td>
         <td class="col-state">
             <div class="state-cell">
                 <span class="tag ${escapeHtml(st)}">${escapeHtml(tagText)}</span>
                 ${extra}
             </div>
         </td>
-        <td class="col-speed speed-cell">${escapeHtml(speed)}</td>
+        <td class="col-speed speed-cell">
+            <span title="${escapeHtml(it.speed)}">${escapeHtml(it.speed || "—")}</span>
+            ${it.eta ? `<small title="预计剩余时间 ${escapeHtml(it.eta)}">${escapeHtml(it.eta)}</small>` : ""}
+        </td>
         <td class="col-actions"><div class="cell-actions">${acts.join("")}</div></td>`;
 }
 
@@ -427,12 +462,13 @@ function setOverallSegments(okPct, badPct, curPct) {
     bad.classList.toggle("to-cur", hasCur);
 }
 
-function setRunning(running) {
+function setRunning(running, empty) {
     el("btnStart").disabled = running;
     el("btnStop").disabled = !running;
     el("btnPickTxt").disabled = running;
     // 运行中不能改 txt：这一轮还在往里写状态，删完列表与文件必然对不上。
-    el("btnPrune").disabled = running;
+    el("btnPrune").disabled = running || empty;
+    el("emptyPick").disabled = running;
 }
 
 /* ---------- 行内操作（事件委托，绑一次） ---------- */
@@ -442,9 +478,6 @@ function bindTaskActions() {
         const btn = event.target.closest("[data-action]");
         if (!btn) return;
         switch (btn.dataset.action) {
-            case "pick":
-                el("btnPickTxt").click();
-                break;
             case "play":
                 playFile(btn.dataset.path);
                 break;
@@ -580,6 +613,8 @@ function appendLog(line) {
     const level = line.level || "info";
     div.className = "l-" + level;
     div.dataset.level = level;
+    // 后端没有时间戳，记录界面收到日志的本地时间。用伪元素显示，保持原文搜索不变。
+    div.dataset.time = new Date().toTimeString().slice(0, 8);
     div.textContent = line.text || "";
     if (!lineVisible(div)) div.classList.add("filtered");
     pre.appendChild(div);
@@ -629,6 +664,7 @@ function bindLogTools() {
         logFilter.level = btn.dataset.level;
         el("logFilters").querySelectorAll(".chip").forEach((c) => {
             c.classList.toggle("active", c === btn);
+            c.setAttribute("aria-pressed", String(c === btn));
         });
         applyLogFilter();
     });
@@ -885,8 +921,7 @@ async function removeComponent(name) {
 function gotoComponents() {
     const tab = document.querySelector('.tab[data-view="settings"]');
     if (tab) tab.click();
-    const box = el("componentList");
-    if (box) box.scrollIntoView({ block: "center" });
+    document.querySelector('[data-goto="card-components"]').click();
 }
 
 /* ---------- 设置页 ---------- */
@@ -926,7 +961,7 @@ function renderSites(sites) {
                 </label>
                 <div class="kw">
                     <span>关键字</span>
-                    <input type="text" data-role="keyword" value="${escapeHtml(s.keyword || "")}" />
+                    <input type="text" aria-label="${escapeHtml(name)} 关键字" data-role="keyword" value="${escapeHtml(s.keyword || "")}" />
                 </div>
             </div>`;
         })
@@ -941,7 +976,7 @@ function renderRecent(list) {
     }
     box.innerHTML = list
         .slice(0, 6)
-        .map((p) => `<button data-recent="${escapeHtml(p)}">${escapeHtml(baseName(p))}</button>`)
+        .map((p) => `<button data-recent="${escapeHtml(p)}" title="${escapeHtml(p)}">${escapeHtml(baseName(p))}</button>`)
         .join("");
 }
 
@@ -1046,6 +1081,7 @@ function bindSettings() {
 /* ---------- 按钮 ---------- */
 
 function bindButtons() {
+    el("emptyPick").addEventListener("click", () => el("btnPickTxt").click());
     el("btnPickTxt").addEventListener("click", async () => {
         const p = await api().SelectTxt();
         if (!p) return;

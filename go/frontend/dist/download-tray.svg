@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="146" viewBox="0 0 300 146" fill="none">
+  <defs>
+    <linearGradient id="arrow" x1=".3" x2=".55" y2="1">
+      <stop stop-color="#9bd8ff"/><stop offset=".5" stop-color="#548fff"/><stop offset="1" stop-color="#214df3"/>
+    </linearGradient>
+    <linearGradient id="box" x1=".26" x2=".52" y2="1">
+      <stop stop-color="#89bbff"/><stop offset=".45" stop-color="#4279ff"/><stop offset="1" stop-color="#173cc6"/>
+    </linearGradient>
+    <linearGradient id="front" x2=".3" y2="1">
+      <stop stop-color="#b5dcff"/><stop offset=".42" stop-color="#77b3ff"/><stop offset="1" stop-color="#4074fa"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#97bfff"/>
+    </linearGradient>
+    <filter id="blur" x="-.4" y="-2" width="1.8" height="5"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="shadow" x="-.6" y="-.6" width="2.2" height="2.2"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#1b48ce" flood-opacity=".22"/></filter>
+    <path id="star" d="M0-10C1-3 3-1 10 0 3 1 1 3 0 10-1 3-3 1-10 0-3-1-1-3 0-10Z"/>
+  </defs>
+  <ellipse cx="150" cy="83" rx="127" ry="33" transform="rotate(-9 150 83)" stroke="#80a9fa" stroke-opacity=".64" stroke-dasharray="3 5"/>
+  <ellipse cx="151" cy="127" rx="72" ry="7" fill="#4173fc" opacity=".24" filter="url(#blur)"/>
+  <use href="#star" x="69" y="43" fill="#548fff"/>
+  <use href="#star" transform="translate(226 38) scale(.7)" fill="#72a5ff"/>
+  <use href="#star" transform="translate(240 92) scale(.85)" fill="#5f9eff"/>
+  <circle cx="99" cy="30" r="3" fill="#9acaff"/>
+  <circle cx="60" cy="94" r="3.5" fill="#86b5ff"/>
+  <g filter="url(#shadow)">
+    <path d="M 84,95 L 103,62 Q 105,58 112,58 H 188 Q 195,58 197,62 L 216,95 V 115 Q 216,124 207,124 H 93 Q 84,124 84,115 Z" fill="url(#box)" stroke="#7eafff" stroke-width="2"/>
+    <rect x="101" y="74" width="98" height="27" rx="6" fill="url(#rim)" transform="rotate(-5 150 88)"/>
+    <rect x="96" y="82" width="108" height="25" rx="7" fill="white"/>
+    <path d="M 84,96 Q 84,91 90,91 H 121 Q 126,91 128,96 L 130,100 Q 132,104 138,104 H 162 Q 168,104 170,100 L 172,96 Q 174,91 179,91 H 210 Q 216,91 216,96 V 116 Q 216,125 207,125 H 93 Q 84,125 84,116 Z" fill="url(#front)" stroke="url(#rim)" stroke-width="2"/>
+    <circle cx="198" cy="108" r="3" fill="white"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M 137,20 Q 137,14 143,14 H 157 Q 163,14 163,20 V 45 H 179 Q 186,45 182,51 L 154,80 Q 150,84 146,80 L 118,51 Q 114,45 121,45 H 137 Z" fill="url(#arrow)" stroke="url(#rim)" stroke-width="2"/>
+    <path d="M143 23v21" stroke="white" stroke-width="2" stroke-linecap="round" opacity=".56"/>
+  </g>
+</svg>

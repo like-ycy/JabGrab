@@ -16,233 +16,267 @@
 </head>
 
 <body>
+    <svg class="icon-defs" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="i-list" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h.1M7 15h.1M11 9h6M11 15h6"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="m10 2-.6 2.3-2.1 1.2-2.4-.6-2.2 3.8 1.7 1.8v3L2.7 15.3l2.2 3.8 2.4-.6 2.1 1.2L10 22h4l.6-2.3 2.1-1.2 2.4.6 2.2-3.8-1.7-1.8v-3l1.7-1.8-2.2-3.8-2.4.6-2.1-1.2L14 2Z"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 18V6q0-2 2-2h5l2 3h7q2 0 2 2v1M3 18l2-6q.3-1 1.7-1H21q1 0 1 1l-2 6q-.4 2-2.4 2H5q-2 0-2-2Z"/></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6q-2 0-2 2v14q0 2 2 2h12q2 0 2-2V9l-6-6Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.8q0-1.7 1.6-.8l12 7.2q1.4.8 0 1.6L7.6 20Q6 21 6 19.2Z"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-clear" viewBox="0 0 24 24"><path d="M5 16 16 5q1-1 2 0l3 3q1 1 0 2L11 20H8l-3-3q-.5-.5 0-1Zm5-5 6 5m-6 4h11"/></symbol>
+        <symbol id="i-remove" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 2 1h8q2 0 2-1l1-14m-9 4v7m4-7v7"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4.5Q15 3 13 3H5Q3 3 3 5v8q0 2 2 2"/></symbol>
+        <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="M16 16l5 5"/></symbol>
+        <symbol id="i-log" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+        <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m10 9 5 3-5 3Z"/></symbol>
+        <symbol id="i-components" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12L3 7m9 5 9-5M7.5 4.5l9 5"/></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+        <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l4 4v11q0 2-2 2H5q-2 0-2-2V5q0-1 1-1Zm4 0v6h8V4M8 21v-7h8v7"/></symbol>
+    </svg>
     <header class="topbar">
         <div class="brand">
-            <span class="logo">JG</span>
-            <span>JabGrab</span>
+            <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                <rect width="32" height="32" rx="8" fill="var(--color-primary)"/>
+                <g stroke="var(--color-on-primary)" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                    <path d="M16 8v10m-5-4 5 5 5-5"/>
+                    <path d="M9 21v2h14v-2" opacity=".62"/>
+                </g>
+            </svg>
+            JabGrab
         </div>
-        <nav class="tabs">
-            <button class="tab active" data-view="tasks">任务</button>
-            <button class="tab" data-view="settings">设置</button>
+        <nav class="tabs" aria-label="主导航">
+            <button class="tab active" data-view="tasks" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>下载任务</button>
+            <button class="tab" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>设置</button>
         </nav>
         <div class="topbar-right">
-            <button class="theme-btn" id="btnTheme" type="button" aria-label="跟随系统"></button>
             <button class="env" id="envBadge" type="button" title="环境自检结果">自检中…</button>
+            <span id="appVersion"></span>
+            <button class="theme-btn" id="btnTheme" type="button" aria-label="跟随系统"></button>
         </div>
     </header>
 
     <div class="banner hidden" id="issueBanner"></div>
-
     <main>
-        <!-- 任务页 -->
         <section class="view active" id="view-tasks">
             <div class="banner hidden" id="componentBanner">
                 <span id="componentBannerText"></span>
                 <button class="link" id="btnGoComponents">去设置下载</button>
             </div>
-            <div class="card">
-                <div class="toolbar">
-                    <div class="path-box">
-                        <label>URL 列表</label>
-                        <div class="path" id="txtPath">未选择 txt 文件</div>
-                    </div>
-                    <div class="actions">
-                        <button id="btnPickTxt">选择 txt</button>
-                        <button id="btnStart" class="primary">开始</button>
-                        <button id="btnStop" class="danger" disabled>停止</button>
-                        <button id="btnPrune"
-                                title="把本轮已下载成功（完成 / 已存在）的 URL 从 txt 里删掉，失败的留下等下次重试；同时清空下面的任务队列">
-                            清除已下载
-                        </button>
-                        <button id="btnOpenDir"
-                                title="在访达 / 资源管理器中打开视频保存目录">文件夹</button>
-                    </div>
+            <div class="card toolbar">
+                <svg class="txt-icon" viewBox="0 0 42 46" aria-hidden="true">
+                    <path d="M7 1h19l11 11v28q0 5-5 5H7q-5 0-5-5V6q0-5 5-5" fill="currentColor" opacity=".15"/>
+                    <path d="M26 1v8q0 3 3 3h8" fill="currentColor" opacity=".46"/>
+                    <path d="M10 14h10M10 20h18" stroke="currentColor" stroke-width="2" opacity=".58" stroke-linecap="round"/>
+                    <rect x="8" y="25" width="33" height="17" rx="4" fill="currentColor"/>
+                    <text x="24.5" y="37.5" font-size="11" font-weight="700" text-anchor="middle" fill="var(--color-on-primary)">TXT</text>
+                </svg>
+                <div class="path-box">
+                    <strong id="txtName">未选择下载清单</strong>
+                    <span id="txtPath">选择包含视频链接的 TXT 文件</span>
                 </div>
-                <div class="overall">
-                    <div class="overall-text">
-                        <strong id="summaryText">等待开始</strong>
-                        <span id="summaryDetail"></span>
-                    </div>
-                    <div class="bar big segmented" title="绿=成功 · 红=失败/取消 · 蓝=当前进度">
-                        <i class="seg-ok" id="segOk" style="width:0%"></i>
-                        <i class="seg-bad" id="segBad" style="width:0%"></i>
-                        <i class="seg-cur" id="segCur" style="width:0%"></i>
-                    </div>
+                <div class="actions">
+                    <button id="btnPickTxt"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>选择 TXT</button>
+                    <button id="btnOpenDir" title="打开视频保存目录"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>保存目录</button>
+                    <span class="action-separator"></span>
+                    <button id="btnStart" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>开始下载</button>
+                    <button id="btnStop" class="danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>停止</button>
                 </div>
             </div>
 
             <div class="task-panes" id="taskPanes">
-                <div class="card list-card" id="taskList">
-                    <table class="task-table">
-                        <thead>
-                            <tr>
-                                <th class="col-idx">#</th>
-                                <th class="col-name">名称 / URL</th>
-                                <th class="col-actor">演员</th>
-                                <th class="col-site">站点</th>
-                                <th class="col-state">状态 / 进度</th>
-                                <th class="col-speed">速度</th>
-                                <th class="col-actions">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody id="taskBody">
-                            <tr class="empty">
-                                <td colspan="7">还没有任务，选择 txt 后点“开始”</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                <section class="card list-card" aria-labelledby="queueTitle">
+                    <header class="panel-head">
+                        <h2 id="queueTitle"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>下载队列<span id="taskCount">0</span></h2>
+                        <div class="overall hidden" id="overall">
+                            <strong id="summaryText"></strong>
+                            <div class="bar segmented" title="绿色为完成和已跳过，红色为失败和取消，蓝色为当前下载进度">
+                                <i class="seg-ok" id="segOk" style="width:0%"></i>
+                                <i class="seg-bad" id="segBad" style="width:0%"></i>
+                                <i class="seg-cur" id="segCur" style="width:0%"></i>
+                            </div>
+                            <span id="summaryDetail"></span>
+                        </div>
+                        <button id="btnPrune" class="ghost" disabled
+                                title="从 TXT 移除本轮完成和已存在的链接，保留失败项，并清空任务队列">
+                            <svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg>清除已下载
+                        </button>
+                    </header>
+                    <div id="taskList">
+                        <table class="task-table hidden" aria-label="下载队列">
+                            <thead>
+                                <tr>
+                                    <th class="col-idx">#</th>
+                                    <th>名称 / URL</th>
+                                    <th class="col-actor">演员</th>
+                                    <th class="col-site">站点</th>
+                                    <th class="col-state">状态 / 进度</th>
+                                    <th class="col-speed">速度 / 剩余</th>
+                                    <th class="col-actions">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="taskBody"></tbody>
+                        </table>
+                        <div class="empty-box" id="taskEmpty">
+                            <img src="download-tray.svg" alt="" draggable="false" />
+                            <h3>暂无下载任务</h3>
+                            <p><button class="link" id="emptyPick">选择 TXT 清单</button>后，点击「开始下载」。只处理已启用站点的链接。</p>
+                        </div>
+                    </div>
+                </section>
 
                 <div class="pane-divider" id="paneDivider" role="separator" tabindex="0"
-                     aria-label="调整 URL 列表与运行日志高度" aria-orientation="horizontal"
+                     aria-label="调整任务列表与运行日志高度" aria-orientation="horizontal"
                      aria-controls="logPanel" title="上下拖动调整大小，也可使用方向键"></div>
 
                 <div class="card log-card" id="logPanel">
-                    <div class="log-head">
-                        <span>运行日志</span>
+                    <div class="panel-head">
+                        <h2><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg>运行日志</h2>
                         <div class="log-tools">
-                            <div class="log-filters" id="logFilters">
-                                <button class="chip active" data-level="all">全部</button>
-                                <button class="chip" data-level="info">信息</button>
-                                <button class="chip" data-level="warn">警告</button>
-                                <button class="chip" data-level="error">错误</button>
+                            <div class="log-filters" role="group" aria-label="日志级别" id="logFilters">
+                                <button class="chip active" aria-pressed="true" data-level="all">全部</button>
+                                <button class="chip" aria-pressed="false" data-level="info">信息</button>
+                                <button class="chip" aria-pressed="false" data-level="warn">警告</button>
+                                <button class="chip" aria-pressed="false" data-level="error">错误</button>
                             </div>
-                            <input id="logSearch" type="text" placeholder="搜索日志…" />
-                            <button id="btnClearLog" class="ghost">清空</button>
+                            <label class="log-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="logSearch" type="text" aria-label="搜索日志" placeholder="搜索日志" /></label>
+                            <button id="btnClearLog" class="ghost" title="清空运行日志"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>清空</button>
                         </div>
                     </div>
-                    <pre id="log"></pre>
+                    <div id="log" aria-label="运行日志" role="region" tabindex="0"></div>
                 </div>
             </div>
         </section>
 
         <!-- 设置页 -->
         <section class="view" id="view-settings">
-            <nav class="settings-nav">
-                <button data-goto="card-paths">路径</button>
-                <button data-goto="card-player">播放</button>
-                <button data-goto="card-components">外部组件</button>
-                <button data-goto="card-sites">站点</button>
-                <button data-goto="card-download">下载参数</button>
+            <nav class="settings-nav" aria-label="设置分类">
+                <button data-goto="card-paths"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>路径设置</button>
+                <button data-goto="card-player"><svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>播放设置</button>
+                <button data-goto="card-components"><svg class="icon" aria-hidden="true"><use href="#i-components"/></svg>外部组件</button>
+                <button data-goto="card-sites"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>站点管理</button>
+                <button data-goto="card-download"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>下载参数</button>
             </nav>
-
-            <div class="card" id="card-paths">
-                <h2>路径</h2>
-                <div class="field">
-                    <label>视频保存目录</label>
-                    <div class="input-row">
-                        <input id="saveDir" type="text" placeholder="下载输出目录" />
-                        <button data-pick="saveDir">选择…</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <label>待下载 txt</label>
-                    <div class="input-row">
-                        <input id="txtPathInput" type="text" placeholder="URL 列表文件" />
-                        <button data-pick="txt">选择…</button>
-                    </div>
-                    <div class="recent" id="recentTxt"></div>
-                </div>
-                <div class="field">
-                    <label>N_m3u8DL-RE 路径</label>
-                    <div class="input-row">
-                        <input id="dlrPath" type="text" placeholder="留空则用程序同级目录或 PATH" />
-                        <button data-pick="dlr">选择…</button>
-                    </div>
-                    <div class="hint" id="dlrHint"></div>
-                </div>
-                <div class="field">
-                    <label>ffmpeg 路径</label>
-                    <div class="input-row">
-                        <input id="ffmpegPath" type="text" placeholder="留空则用组件、PATH 或下载器同目录" />
-                    </div>
-                    <div class="hint" id="ffmpegHint"></div>
-                </div>
-                <div class="field">
-                    <label>爬取命令</label>
-                    <div class="input-row">
-                        <input id="pythonCmd" type="text" placeholder="留空则自动探测（同级 jab-scrape 或 uv run）" />
-                    </div>
-                    <div class="hint" id="scrapeHint"></div>
-                </div>
-            </div>
-
-            <div class="card" id="card-player">
-                <h2>播放</h2>
-                <p class="hint">
-                    下载成功后，任务列表每一行右侧会出现「播放」按钮，点它用播放器打开这一条；
-                    旁边的「文件夹」直接在访达 / 资源管理器里定位到这个视频。
-                </p>
-                <div class="field">
-                    <label>播放器路径（可选）</label>
-                    <div class="input-row">
-                        <input id="playerPath" type="text"
-                               placeholder="留空用系统默认播放器，如 C:\Program Files\DAUM\PotPlayer\PotPlayerMini64.exe" />
-                        <button data-pick="player">选择…</button>
-                    </div>
-                    <div class="hint" id="playerHint"></div>
-                </div>
-            </div>
-
-            <div class="card" id="card-components">
-                <h2>外部组件</h2>
-                <p class="hint">
-                    爬取程序与下载器可以独立下载与更新：升级本程序时不必重下这几十 MB，
-                    换一个爬取规则也不必重发 App。
-                </p>
-                <div id="componentList" class="component-list"></div>
-                <div class="field checkbox-field">
-                    <label>
-                        <input id="componentsOnDemand" type="checkbox" />
-                        缺少组件时提示下载（关掉只是不显示入口，已装的组件仍然生效）
-                    </label>
-                </div>
-                <div class="hint" id="componentsDir"></div>
-            </div>
-
-            <div class="card" id="card-sites">
-                <h2>站点</h2>
-                <p class="hint">只有已启用站点、且 URL 包含其关键字的链接才会被处理。</p>
-                <div id="siteList" class="site-list"></div>
-            </div>
-
-            <details class="card details-card" id="card-download">
-                <summary>下载参数</summary>
-                <div class="grid">
+            <div class="settings-scroll" id="settingsScroll">
+                <div class="card" id="card-paths">
+                    <h2>路径设置</h2>
                     <div class="field">
-                        <label>线程数</label>
-                        <input id="threads" type="number" min="1" max="128" data-fallback="25" />
+                        <label for="saveDir">视频保存目录</label>
+                        <div class="input-row">
+                            <input id="saveDir" type="text" placeholder="下载输出目录" />
+                            <button data-pick="saveDir"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>选择</button>
+                        </div>
                     </div>
                     <div class="field">
-                        <label>分片重试次数</label>
-                        <input id="retryCount" type="number" min="1" max="200" data-fallback="20" />
+                        <label for="txtPathInput">下载清单（TXT）</label>
+                        <div class="input-row">
+                            <input id="txtPathInput" type="text" placeholder="URL 列表文件" />
+                            <button data-pick="txt"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>选择</button>
+                        </div>
+                        <div class="recent" id="recentTxt"></div>
                     </div>
                     <div class="field">
-                        <label>HTTP 超时（秒）</label>
-                        <input id="timeoutSec" type="number" min="5" max="600" data-fallback="30" />
+                        <label for="dlrPath">N_m3u8DL-RE 路径</label>
+                        <div class="input-row">
+                            <input id="dlrPath" type="text" placeholder="留空则用程序同级目录或 PATH" />
+                            <button data-pick="dlr"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>选择</button>
+                        </div>
+                        <div class="hint" id="dlrHint"></div>
                     </div>
                     <div class="field">
-                        <label>限速（如 15M，留空不限）</label>
-                        <input id="maxSpeed" type="text" placeholder="15M / 800K" />
+                        <label for="ffmpegPath">FFmpeg 路径</label>
+                        <div class="input-row">
+                            <input id="ffmpegPath" type="text" placeholder="留空则用组件、PATH 或下载器同目录" />
+                        </div>
+                        <div class="hint" id="ffmpegHint"></div>
                     </div>
                     <div class="field">
-                        <label>爬取超时（秒）</label>
-                        <input id="scrapeTimeoutSec" type="number" min="30" max="900" data-fallback="180" />
+                        <label for="pythonCmd">爬取命令</label>
+                        <div class="input-row">
+                            <input id="pythonCmd" type="text" placeholder="留空则自动探测（同级 jab-scrape 或 uv run）" />
+                        </div>
+                        <div class="hint" id="scrapeHint"></div>
                     </div>
+                </div>
+
+                <div class="card" id="card-player">
+                    <h2>播放设置</h2>
+                    <p class="hint">
+                        下载完成后，点击任务右侧的播放图标观看视频，点击文件夹图标定位文件。
+                    </p>
+                    <div class="field">
+                        <label for="playerPath">播放器路径（可选）</label>
+                        <div class="input-row">
+                            <input id="playerPath" type="text"
+                                   placeholder="留空使用系统默认播放器" />
+                            <button data-pick="player"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>选择</button>
+                        </div>
+                        <div class="hint" id="playerHint"></div>
+                    </div>
+                </div>
+
+                <div class="card" id="card-components">
+                    <h2>外部组件</h2>
+                    <p class="hint">
+                        爬取程序和下载器可独立安装与更新，无需重新下载 JabGrab。
+                    </p>
+                    <div id="componentList" class="component-list"></div>
                     <div class="field checkbox-field">
                         <label>
-                            <input id="muxToMP4" type="checkbox" />
-                            完成后混流为 mp4
+                            <input id="componentsOnDemand" type="checkbox" />
+                            缺少组件时提示下载（关闭不影响已安装的组件）
                         </label>
                     </div>
+                    <div class="hint" id="componentsDir"></div>
                 </div>
-            </details>
 
+                <div class="card" id="card-sites">
+                    <h2>站点管理</h2>
+                    <p class="hint">只有已启用站点、且 URL 包含其关键字的链接才会被处理。</p>
+                    <div id="siteList" class="site-list"></div>
+                </div>
+
+                <details class="card details-card" id="card-download">
+                    <summary>下载参数</summary>
+                    <div class="grid">
+                        <div class="field">
+                            <label for="threads">线程数</label>
+                            <input id="threads" type="number" min="1" max="128" data-fallback="25" />
+                        </div>
+                        <div class="field">
+                            <label for="retryCount">分片重试次数</label>
+                            <input id="retryCount" type="number" min="1" max="200" data-fallback="20" />
+                        </div>
+                        <div class="field">
+                            <label for="timeoutSec">HTTP 超时（秒）</label>
+                            <input id="timeoutSec" type="number" min="5" max="600" data-fallback="30" />
+                        </div>
+                        <div class="field">
+                            <label for="maxSpeed">限速（如 15M，留空不限）</label>
+                            <input id="maxSpeed" type="text" placeholder="15M / 800K" />
+                        </div>
+                        <div class="field">
+                            <label for="scrapeTimeoutSec">爬取超时（秒）</label>
+                            <input id="scrapeTimeoutSec" type="number" min="30" max="900" data-fallback="180" />
+                        </div>
+                        <div class="field checkbox-field">
+                            <label>
+                                <input id="muxToMP4" type="checkbox" />
+                                完成后混流为 MP4
+                            </label>
+                        </div>
+                    </div>
+                </details>
+            </div>
             <div class="save-bar" id="saveBar">
-                <span class="hint" id="saveHint"></span>
-                <div class="save-actions">
-                    <button id="btnReset" class="hidden">还原修改</button>
-                    <button id="btnSave" class="primary" disabled>保存设置</button>
+                <div class="save-bar-inner">
+                    <span class="hint" id="saveHint"></span>
+                    <div class="save-actions">
+                        <button id="btnReset" class="hidden">还原修改</button>
+                        <button id="btnSave" class="primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg>保存设置</button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -264,7 +298,7 @@
     <script src="theme.js"></script>
     <script src="pure.js"></script>
     <script src="app.js"></script>
-<script src="/update-center.js" defer></script>
+    <script src="/update-center.js" defer></script>
 </body>
 
 </html>
