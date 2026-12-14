@@ -20,7 +20,7 @@ if(id==='scraper'){
  source=path.join(py,'build/pyi/dist',config.components.scraper);
 }else{
  const platform=goos==='windows'?'win-x64':arch==='arm64'?'osx-arm64':'osx-x64';
- run('bash',['tools/fetch-dlre.sh',platform]);source=path.join(root,'third_party/dlre',`${goos}-${arch}`);
+ run('bash',['tools/ci-fetch-dlre.sh',platform]);source=path.join(root,'third_party/dlre',`${goos}-${arch}`);
 }
 const binary=config.components[id]+(goos==='windows'?'.exe':'');
 const versionArgs = id === 'scraper' && config.project === 'video_library' ? ['version'] : ['--version'];

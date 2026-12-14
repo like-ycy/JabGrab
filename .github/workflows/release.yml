@@ -104,7 +104,7 @@ jobs:
       # 脚本的默认落点就是 third_party/dlre/<os>-<arch>/。
       - name: 取 N_m3u8DL-RE
         shell: bash
-        run: bash tools/fetch-dlre.sh ${{ matrix.dlre }}
+        run: bash tools/ci-fetch-dlre.sh ${{ matrix.dlre }}
 
       # 发布构建才生成内置兜底清单（清单里的地址是 releases/download/<tag>）；
       # 本地构建不设 RELEASE_TAG，prebuild.sh 会保持仓库里的空清单。
