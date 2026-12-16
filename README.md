@@ -163,13 +163,13 @@ brew install ffmpeg
 - Node 不需要：前端是手写 HTML/CSS/JS，构建时直接 `embed` 进二进制
 - [uv](https://docs.astral.sh/uv/) + Python ≥ 3.10（`python/.python-version` 已固定）
 - macOS：Xcode Command Line Tools；Windows：WebView2 运行时
-- Wails CLI 不必全局安装，脚本与下文都用 `go run .../cmd/wails@<版本>`，版本取自 `go/go.mod`
+- Wails v3 CLI：`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`（版本取自 `go/go.mod`）；`tools/build.sh` / `build.ps1` 会检查 PATH 上的 `wails3`
 
 ### 开发
 
 ```bash
 cd python && uv sync          # 首次：装爬虫依赖
-cd go    && go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 dev
+cd go    && wails3 task dev   # 等价于 wails3 dev -config ./wails/config.yml
 ```
 
 开发模式下 `internal/locate` 会向上找到含 `python/pyproject.toml` 的目录，直接用
@@ -201,7 +201,7 @@ Windows 用 `pwsh -File tools\build.ps1 [-Full] [-NoPython] [-PackageOnly] [-Ver
 
 | 脚本 | 作用 |
 |---|---|
-| `tools/build.sh` / `build.ps1` | 唯一构建入口：Python 组件 → 组件包 → 预构建钩子 → wails build → 组装归档 |
+| `tools/build.sh` / `build.ps1` | 唯一构建入口：Python 组件 → 组件包 → 预构建钩子 → wails3 task package → 组装归档 |
 | `tools/package.sh` / `package.ps1` | 组装 `dist/JabGrab/` 并生成归档与 `SHA256SUMS.txt` |
 | `tools/component.sh` / `component.ps1` | 调 `cmd/manifestgen -pack` 产出组件包与自述 |
 | `tools/prebuild.sh` / `prebuild.ps1` | 发布构建时把本平台组件清单烘进 App（本地构建跳过） |
@@ -263,8 +263,8 @@ dist/                组装目录与归档（不提交）
 
 ## 前端样式与 xwang-ui
 
-界面是原生 JS，没有构建步骤（`go/wails.json` 里 `frontend:build` 是空串，Wails 直接 serve
-`go/frontend/dist`），所以样式也没有打包与预处理。颜色、圆角、阴影、字体、动效这些取值
+界面是原生 JS，没有构建步骤（前端源文件就在 `go/frontend/dist/`，构建时由 `//go:embed`
+直接吃进二进制，Wails v3 的构建任务在 `go/Taskfile.yml` 与 `go/wails/`），所以样式也没有打包与预处理。颜色、圆角、阴影、字体、动效这些取值
 和另外几个桌面工具共用一套设计系统 **[xwang-ui](https://github.com/like-ycy/xwang-ui)**。
 
 **分层**

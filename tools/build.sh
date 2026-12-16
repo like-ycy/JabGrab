@@ -67,7 +67,7 @@ else
     step "1/4 跳过 Python 组件（复用已有产物）"
 fi
 
-# 组件包必须排在 wails build 之前：模板 B 会把「本平台的组件清单」编译进 App，
+# 组件包必须排在 Wails 构建之前：模板 B 会把「本平台的组件清单」编译进 App，
 # 而清单要从组件产物里读版本。生成清单的事放 tools/prebuild.sh，各仓库自定。
 if [[ -f "$ROOT/tools/component.sh" ]]; then
     step "2/4 生成组件包"
@@ -85,31 +85,52 @@ fi
 
 if [[ "$build_app" == 1 ]]; then
     step "4/4 构建 Go / Wails 应用（${PRODUCT}）"
-    command -v wails >/dev/null 2>&1 || die "未找到 wails CLI。安装：go install github.com/wailsapp/wails/v2/cmd/wails@latest"
-    # wails.json 的 productVersion 决定 macOS Info.plist / Windows 文件属性，
-    # 与 -ldflags 注入的是同一个版本号。它只改工作区，不提交。
+    command -v wails3 >/dev/null 2>&1 || die "未找到 wails3 CLI。安装：go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0"
+    # v3 的版本号同时写入 wails/config.yml 与平台资源（macOS Info.plist /
+    # Windows info.json + manifest），与 -ldflags 注入的是同一个版本号。
+    # 这些改动只落在工作区，不提交。
     if command -v python3 >/dev/null 2>&1; then
         ( cd "$ROOT/go" && python3 - "$VERSION" <<'PY'
-import json, sys
+import json, re, sys
 from pathlib import Path
-p = Path("wails.json")
-d = json.loads(p.read_text(encoding="utf-8"))
-d.setdefault("info", {})["productVersion"] = sys.argv[1]
-p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+version = sys.argv[1]
+
+cfg = Path("wails/config.yml")
+text = cfg.read_text(encoding="utf-8")
+text = re.sub(r'(?m)^(  version: )"[^"]*"$', rf'\g<1>"{version}"', text, count=1)
+cfg.write_text(text, encoding="utf-8")
+
+plist = Path("wails/darwin/Info.plist")
+text = plist.read_text(encoding="utf-8")
+text = re.sub(r'(<key>CFBundleVersion</key>\s*<string>)[^<]*(</string>)', rf'\g<1>{version}\g<2>', text, count=1)
+text = re.sub(r'(<key>CFBundleShortVersionString</key>\s*<string>)[^<]*(</string>)', rf'\g<1>{version}\g<2>', text, count=1)
+plist.write_text(text, encoding="utf-8")
+
+info_path = Path("wails/windows/info.json")
+info = json.loads(info_path.read_text(encoding="utf-8"))
+info.setdefault("fixed", {})["file_version"] = version
+info["fixed"]["product_version"] = version
+for entry in info.get("info", {}).values():
+    entry["FileVersion"] = version
+    entry["ProductVersion"] = version
+info_path.write_text(json.dumps(info, ensure_ascii=False, indent="\t") + "\n", encoding="utf-8")
+
+manifest = Path("wails/windows/wails.exe.manifest")
+text = manifest.read_text(encoding="utf-8")
+text = re.sub(r'(<assemblyIdentity[^>]*\bversion=")[^"]*(")', rf'\g<1>{version}.0\g<2>', text, count=1)
+manifest.write_text(text, encoding="utf-8")
 PY
         )
     else
-        note "未找到 python3，跳过 wails.json productVersion 更新（不影响构建）"
+        note "未找到 python3，跳过构建资源版本号更新（不影响构建）"
     fi
-    wails_args=(-clean -platform "${HOST_OS}/${HOST_ARCH}")
     # GO_MODULE 为空表示这个仓库没有 internal/version 注入点（版本只体现在
-    # wails.json 的 productVersion 上），此时不要硬塞 -X。
-    if [[ -n "$GO_MODULE" ]]; then
-        wails_args+=(-ldflags "-X ${GO_MODULE}/internal/version.Version=${VERSION}")
+    # 构建资源的 version 上），此时不要硬塞 -X。
+    if [[ -z "$GO_MODULE" ]]; then
+        note "GO_MODULE 为空，构建任务需自行处理版本注入"
     fi
-    # Windows 上 wails 2.16 会省略 .exe，显式给 -o 才能拿到确定的文件名。
-    [[ "$HOST_OS" == windows ]] && wails_args+=(-o "$EXE.exe")
-    ( cd "$ROOT/go" && wails build "${wails_args[@]}" )
+    ( cd "$ROOT/go" && TASK_TEMP_DIR="${TMPDIR:-/tmp}/jabgrab-task" VERSION_ARG="$VERSION" wails3 task package )
     note "产物：go/build/bin/"
 else
     step "4/4 跳过 Go / Wails 构建（复用已有产物）"

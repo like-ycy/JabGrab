@@ -1,7 +1,7 @@
 /* JabGrab 前端：vanilla JS，无框架。
-   后端方法通过 Wails 注入的 window.go.main.App 调用。 */
+   后端方法通过 Wails v3 桥接（wails-bridge.js）的 window.JabWails 调用。 */
 
-const api = () => window.go?.main?.App;
+const api = () => window.JabWails?.app;
 
 const STATUS_TEXT = {
     pending: "待处理",
@@ -76,26 +76,26 @@ async function boot() {
 
     // 状态快照可能一秒来好几条（进度限流后仍有 ~7 条/秒），
     // 用 rAF 合帧：一帧内只渲染最后一份快照。
-    window.runtime.EventsOn("pipeline:state", (s) => queueRender(s));
-    window.runtime.EventsOn("pipeline:log", (l) => appendLog(l));
+    window.JabWails.events.on("pipeline:state", (s) => queueRender(s));
+    window.JabWails.events.on("pipeline:log", (l) => appendLog(l));
 
     // 组件事件：进度按 100ms 限流后推来，只更新进度条与文字，不重建卡片；
     // done/failed 是终态。刷新（refreshed）只表示「清单拉回来了」，重取一次最稳。
-    window.runtime.EventsOn("component:progress", (p) => onComponentProgress(p));
-    window.runtime.EventsOn("component:done", (p) => {
+    window.JabWails.events.on("component:progress", (p) => onComponentProgress(p));
+    window.JabWails.events.on("component:done", (p) => {
         appendLog({ level: "info", text: `组件 ${p.name} ${p.version} 已安装` });
         toast(`组件 ${p.name} 已安装`, "ok");
         refreshComponents();
     });
-    window.runtime.EventsOn("component:failed", (p) => {
+    window.JabWails.events.on("component:failed", (p) => {
         appendLog({ level: "error", text: `组件 ${p.name} 安装失败：${p.message}` });
         toast(`组件 ${p.name} 安装失败：${p.message}`, "error");
         refreshComponents();
     });
-    window.runtime.EventsOn("component:refreshed", () => refreshComponents());
+    window.JabWails.events.on("component:refreshed", () => refreshComponents());
 
     // 下载器版本是独立组件的信息，不能覆盖应用版本。
-    window.runtime.EventsOn("dlr:version", (v) => {
+    window.JabWails.events.on("dlr:version", (v) => {
         if (!v || !v.version) return;
         appendLog({ level: "info", text: `下载器版本：${v.version}` });
     });

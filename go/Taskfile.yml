@@ -1,0 +1,34 @@
+version: '3'
+
+vars:
+  APP_NAME: "jabgrab"
+  APP_BUNDLE: "JabGrab"
+  BIN_DIR: "build/bin"
+  GOOS: '{{.GOOS | default OS}}'
+  APP_VERSION: '{{.VERSION_ARG | default "0.0.0-dev"}}'
+
+includes:
+  common: ./wails/Taskfile.yml
+  darwin: ./wails/darwin/Taskfile.yml
+  windows: ./wails/windows/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the application for the host platform
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages the application for the host platform
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the packaged application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the application in development mode
+    cmds:
+      - wails3 dev -config ./wails/config.yml

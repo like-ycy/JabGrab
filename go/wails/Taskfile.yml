@@ -1,0 +1,13 @@
+version: '3'
+
+tasks:
+  generate:icons:
+    summary: Generate platform icons from build/appicon.png
+    sources:
+      - build/appicon.png
+    generates:
+      - build/darwin/icons.icns
+      - build/windows/icon.ico
+    cmds:
+      - mkdir -p build/darwin build/windows
+      - wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns -windowsfilename build/windows/icon.ico

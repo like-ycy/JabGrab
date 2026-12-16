@@ -4,7 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	wr "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"jabgrab/internal/config"
 	"jabgrab/internal/locate"
@@ -29,15 +29,22 @@ func (a *App) initUpdates() {
 			a.updateReserved = true
 			return func() { a.mu.Lock(); a.updateReserved = false; a.mu.Unlock() }, nil
 		},
-		Quit: func() { wr.Quit(a.ctx) },
+		Quit: func() {
+			if desktop := application.Get(); desktop != nil {
+				desktop.Quit()
+			}
+		},
 		Notify: func(title, message string) {
-			if a.ctx != nil {
-				_, _ = wr.MessageDialog(a.ctx, wr.MessageDialogOptions{Type: wr.WarningDialog, Title: title, Message: message})
+			if a.ctx == nil {
+				return
+			}
+			if desktop := application.Get(); desktop != nil {
+				desktop.Dialog.Warning().SetTitle(title).SetMessage(message).Show()
 			}
 		},
 		Log: func(format string, args ...any) {
 			if a.ctx != nil {
-				wr.LogWarningf(a.ctx, format, args...)
+				a.logWarningf(format, args...)
 			}
 		},
 		Components: []updatecore.Component{{ID: "scraper", Label: "Python 爬取程序", Binary: "jab-scrape", Protocol: 1}, {ID: "dlre", Label: "N_m3u8DL-RE", Binary: "N_m3u8DL-RE", Protocol: 1}}, Locate: func(id string) updatecore.Local {

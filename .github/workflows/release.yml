@@ -86,14 +86,14 @@ jobs:
           enable-cache: true
           cache-dependency-glob: python/uv.lock
 
-      # build.sh / build.ps1 直接调 `wails build`，所以 CLI 必须在 PATH 上。
+      # build.sh / build.ps1 直接调 `wails3 task package/build`，所以 CLI 必须在 PATH 上。
       # go install 落在 $(go env GOPATH)/bin，不追加到 GITHUB_PATH 后面就是
-      # 「未找到 wails CLI」。
+      # 「未找到 wails3 CLI」。
       - name: 安装 Wails CLI
         shell: bash
         run: |
-          version="$(cd go && go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
-          go install "github.com/wailsapp/wails/v2/cmd/wails@${version}"
+          version="$(cd go && go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Verify shared update core

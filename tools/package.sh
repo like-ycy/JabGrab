@@ -7,7 +7,7 @@
 #   tools/package.sh --legacy-flat      额外产出旧扁平布局，仅供升级回归
 #   tools/package.sh -v 1.2.3           覆盖版本号
 #
-# 前置：wails build 已产出 go/build/bin/ 下的 App（整包还需 Python 产物）。
+# 前置：wails3 task package/build 已产出 go/build/bin/ 下的 App（整包还需 Python 产物）。
 # 产物：
 #   dist/<PRODUCT>/                     分发目录（运行时的路径契约）
 #   dist/release/<SLUG>_<ver>_<os>_<arch>.zip
@@ -58,19 +58,19 @@ step "组装分发目录（$PRODUCT $VERSION ${HOST_OS}/${HOST_ARCH}）"
 if [[ "$HOST_OS" == darwin ]]; then
     app="$BIN/$PRODUCT.app"
     if [[ ! -d "$app" ]]; then
-        # wails.json 的 name 决定 .app 目录名；这里只兜底大小写敏感的卷，
-        # 不做「随便找个 .app」那种猜测 —— 名字不对就是打包脚本和 wails.json 脱节了。
+        # Taskfile 的 APP_BUNDLE 决定 .app 目录名；这里只兜底大小写敏感的卷，
+        # 不做「随便找个 .app」那种猜测 —— 名字不对就是打包脚本和构建配置脱节了。
         candidates=("$BIN"/*.app)
         if [[ ${#candidates[@]} -eq 1 ]]; then
             app="${candidates[0]}"
-            note "wails.json 的 name 与 PRODUCT=${PRODUCT} 不一致，实际产物：$(basename "$app")"
+            note "构建配置的 APP_BUNDLE 与 PRODUCT=${PRODUCT} 不一致，实际产物：$(basename "$app")"
         else
-            die "未找到 $BIN/$PRODUCT.app，请先运行 tools/build.sh（或 wails build）"
+            die "未找到 $BIN/$PRODUCT.app，请先运行 tools/build.sh（或 wails3 task package）"
         fi
     fi
 else
     app="$BIN/$EXE.exe"
-    [[ -f "$app" ]] || die "未找到 $BIN/$EXE.exe，请先运行 tools/build.ps1（或 wails build）"
+    [[ -f "$app" ]] || die "未找到 $BIN/$EXE.exe，请先运行 tools/build.ps1（或 wails3 task build）"
 fi
 
 rm -rf "$STAGE"

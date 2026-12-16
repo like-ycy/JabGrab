@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"jabgrab/internal/appearance"
 	"jabgrab/internal/config"
@@ -89,19 +89,19 @@ func NewApp() *App {
 	return a
 }
 
-func (a *App) startup(ctx context.Context) {
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 
 	cfg, loadErr := config.Load()
 	if loadErr != nil {
 		// 文件存在但读不出来（多半是手改出语法错误）：保留原文件让用户修，
 		// 绝不能拿默认值覆盖掉他的保存路径、站点和下载参数。
-		runtime.LogWarningf(ctx, "读取配置失败，本次使用默认值（磁盘上的原文件保持不变）: %v", loadErr)
+		a.logWarningf("读取配置失败，本次使用默认值（磁盘上的原文件保持不变）: %v", loadErr)
 	} else if !config.Exists() {
 		// 仅首次运行才落盘默认配置，方便用户直接改文件
 		saved, err := config.Save(cfg)
 		if err != nil {
-			runtime.LogWarningf(ctx, "写入默认配置失败: %v", err)
+			a.logWarningf("写入默认配置失败: %v", err)
 		}
 		cfg = saved
 	}
@@ -112,15 +112,16 @@ func (a *App) startup(ctx context.Context) {
 	a.cfg = cfg
 	a.runner = pipeline.New(cfg, pipeline.Hooks{
 		OnState: func(s pipeline.State) {
-			runtime.EventsEmit(ctx, "pipeline:state", s)
+			a.emit("pipeline:state", s)
 		},
 		OnLog: func(level, text string) {
-			runtime.EventsEmit(ctx, "pipeline:log", LogLine{Level: level, Text: text})
+			a.emit("pipeline:log", LogLine{Level: level, Text: text})
 		},
 		Resolve: a.resolveComponent,
 	})
 	a.mu.Unlock()
 	updatecore.Start(a.Updates)
+	return nil
 }
 
 // emit 把一个事件推给前端。上下文未就绪时静默丢弃：组件安装是异步的，
@@ -129,16 +130,25 @@ func (a *App) emit(event string, payload any) {
 	if a.ctx == nil {
 		return
 	}
-	runtime.EventsEmit(a.ctx, event, payload)
+	if desktop := application.Get(); desktop != nil {
+		desktop.Event.Emit(event, payload)
+	}
 }
 
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) ServiceShutdown() error {
 	updatecore.Close(a.Updates)
 	a.mu.Lock()
 	runner := a.runner
 	a.mu.Unlock()
 	if runner != nil {
 		runner.Stop()
+	}
+	return nil
+}
+
+func (a *App) logWarningf(format string, args ...any) {
+	if desktop := application.Get(); desktop != nil && desktop.Logger != nil {
+		desktop.Logger.Warn(fmt.Sprintf(format, args...))
 	}
 }
 
@@ -219,14 +229,17 @@ func (a *App) SelectTxt() (string, error) {
 	def := a.cfg.TxtPath
 	a.mu.Unlock()
 
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:            "选择待下载 URL 列表（txt）",
-		DefaultDirectory: dirOf(def),
-		Filters: []runtime.FileFilter{
-			{DisplayName: "文本文件 (*.txt)", Pattern: "*.txt"},
-		},
-	})
-	return path, err
+	desktop := application.Get()
+	if a.ctx == nil || desktop == nil {
+		return "", errors.New("应用尚未初始化")
+	}
+	dialog := desktop.Dialog.OpenFile().
+		SetTitle("选择待下载 URL 列表（txt）").
+		AddFilter("文本文件 (*.txt)", "*.txt")
+	if dir := dirOf(def); dir != "" {
+		dialog.SetDirectory(dir)
+	}
+	return dialog.PromptForSingleSelection()
 }
 
 // SelectDir 弹出目录选择框。
@@ -235,30 +248,45 @@ func (a *App) SelectDir() (string, error) {
 	def := a.cfg.SaveDir
 	a.mu.Unlock()
 
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:                "选择视频保存目录",
-		DefaultDirectory:     def,
-		CanCreateDirectories: true,
-	})
+	desktop := application.Get()
+	if a.ctx == nil || desktop == nil {
+		return "", errors.New("应用尚未初始化")
+	}
+	dialog := desktop.Dialog.OpenFile().
+		SetTitle("选择视频保存目录").
+		CanCreateDirectories(true).
+		CanChooseDirectories(true).
+		CanChooseFiles(false)
+	if def != "" {
+		dialog.SetDirectory(def)
+	}
+	return dialog.PromptForSingleSelection()
 }
 
 // SelectDlr 选择 N_m3u8DL-RE 可执行文件。
 func (a *App) SelectDlr() (string, error) {
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "选择 N_m3u8DL-RE 可执行文件",
-	})
+	desktop := application.Get()
+	if a.ctx == nil || desktop == nil {
+		return "", errors.New("应用尚未初始化")
+	}
+	return desktop.Dialog.OpenFile().
+		SetTitle("选择 N_m3u8DL-RE 可执行文件").
+		PromptForSingleSelection()
 }
 
 // SelectPlayer 选择自定义播放器（如 Windows 上的 PotPlayer.exe）。
 func (a *App) SelectPlayer() (string, error) {
-	opts := runtime.OpenDialogOptions{Title: "选择播放器可执行文件（留空则用系统默认）"}
+	desktop := application.Get()
+	if a.ctx == nil || desktop == nil {
+		return "", errors.New("应用尚未初始化")
+	}
+	dialog := desktop.Dialog.OpenFile().
+		SetTitle("选择播放器可执行文件（留空则用系统默认）")
 	// 只对 Windows 限扩展名：macOS 上用户往往要选 .app 包，限死了反而选不到。
 	if goruntime.GOOS == "windows" {
-		opts.Filters = []runtime.FileFilter{
-			{DisplayName: "可执行文件 (*.exe)", Pattern: "*.exe"},
-		}
+		dialog.AddFilter("可执行文件 (*.exe)", "*.exe")
 	}
-	return runtime.OpenFileDialog(a.ctx, opts)
+	return dialog.PromptForSingleSelection()
 }
 
 // PlayFile 用配置好的播放器打开成品视频（列表里每行的「播放」按钮）。
@@ -342,7 +370,7 @@ func (a *App) Start() error {
 	go func() {
 		defer func() { a.mu.Lock(); a.starting = false; a.mu.Unlock() }()
 		if err := runner.Run(context.Background()); err != nil {
-			runtime.EventsEmit(a.ctx, "pipeline:log", LogLine{
+			a.emit("pipeline:log", LogLine{
 				Level: "error",
 				Text:  err.Error(),
 			})

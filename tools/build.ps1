@@ -108,27 +108,50 @@ else {
 
 if ($buildApp) {
     Step "4/4 构建 Go / Wails 应用（$Product）"
-    if (-not (Get-Command wails -ErrorAction SilentlyContinue)) {
-        Die '未找到 wails CLI，安装：go install github.com/wailsapp/wails/v2/cmd/wails@latest'
+    if (-not (Get-Command wails3 -ErrorAction SilentlyContinue)) {
+        Die '未找到 wails3 CLI，安装：go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0'
     }
-    # productVersion 决定 Windows 文件属性，与 -ldflags 注入的是同一个版本号。
-    $wailsJson = Join-Path $Root 'go\wails.json'
-    $json = Get-Content $wailsJson -Raw | ConvertFrom-Json
-    if (-not $json.info) { $json | Add-Member -NotePropertyName info -NotePropertyValue ([pscustomobject]@{}) }
-    $json.info | Add-Member -NotePropertyName productVersion -NotePropertyValue $Version -Force
-    $json | ConvertTo-Json -Depth 8 | Set-Content -Path $wailsJson -Encoding utf8
+    # v3 的版本号同时写入 wails\config.yml 与平台资源（macOS Info.plist /
+    # Windows info.json + manifest），与 -ldflags 注入的是同一个版本号。
+    $configYml = Join-Path $Root 'go\wails\config.yml'
+    if (Test-Path $configYml) {
+        $text = Get-Content $configYml -Raw
+        $replacement = '${1}"' + $Version + '"'
+        $text = [regex]::Replace($text, '(?m)^(  version: )"[^"]*"$', $replacement, 1)
+        Set-Content -Path $configYml -Value $text -Encoding utf8 -NoNewline
+    }
+    $infoJson = Join-Path $Root 'go\wails\windows\info.json'
+    if (Test-Path $infoJson) {
+        $info = Get-Content $infoJson -Raw | ConvertFrom-Json
+        if (-not $info.fixed) { $info | Add-Member -NotePropertyName fixed -NotePropertyValue ([pscustomobject]@{}) }
+        $info.fixed | Add-Member -NotePropertyName file_version -NotePropertyValue $Version -Force
+        $info.fixed | Add-Member -NotePropertyName product_version -NotePropertyValue $Version -Force
+        foreach ($prop in $info.info.PSObject.Properties) {
+            $prop.Value | Add-Member -NotePropertyName FileVersion -NotePropertyValue $Version -Force
+            $prop.Value | Add-Member -NotePropertyName ProductVersion -NotePropertyValue $Version -Force
+        }
+        $info | ConvertTo-Json -Depth 8 | Set-Content -Path $infoJson -Encoding utf8
+    }
+    $manifestPath = Join-Path $Root 'go\wails\windows\wails.exe.manifest'
+    if (Test-Path $manifestPath) {
+        $text = Get-Content $manifestPath -Raw
+        $replacement = '${1}' + $Version + '.0${2}'
+        $text = [regex]::Replace($text, '(<assemblyIdentity[^>]*\bversion=")[^"]*(")', $replacement, 1)
+        Set-Content -Path $manifestPath -Value $text -Encoding utf8 -NoNewline
+    }
 
     Push-Location (Join-Path $Root 'go')
     try {
-        $wailsArgs = @('build', '-clean', '-platform', 'windows/amd64', '-o', "$Exe.exe")
-        # GO_MODULE 为空表示这个仓库没有 internal/version 注入点，不要硬塞 -X。
-        if ($GoModule) {
-            $wailsArgs += @('-ldflags', "-X $GoModule/internal/version.Version=$Version")
-        }
-        & wails @wailsArgs
-        if ($LASTEXITCODE -ne 0) { Die 'wails build 失败' }
+        $env:VERSION_ARG = $Version
+        $env:TASK_TEMP_DIR = Join-Path $env:TEMP 'jabgrab-task'
+        & wails3 task build
+        if ($LASTEXITCODE -ne 0) { Die 'wails3 task build 失败' }
     }
-    finally { Pop-Location }
+    finally {
+        Remove-Item Env:VERSION_ARG -ErrorAction SilentlyContinue
+        Remove-Item Env:TASK_TEMP_DIR -ErrorAction SilentlyContinue
+        Pop-Location
+    }
     Note '产物：go\build\bin\'
 }
 else {

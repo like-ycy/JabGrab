@@ -77,7 +77,7 @@ if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 
 $appExe = Join-Path $Bin "$Exe.exe"
-if (-not (Test-Path $appExe)) { Die "未找到 $appExe，请先运行 tools\build.ps1（或 wails build）" }
+if (-not (Test-Path $appExe)) { Die "未找到 $appExe，请先运行 tools\build.ps1（或 wails3 task build）" }
 Copy-Item $appExe $Stage
 Note "App：$Exe.exe"
 

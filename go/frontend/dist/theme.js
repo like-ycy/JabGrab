@@ -38,7 +38,7 @@
             '<line x1="12" x2="12" y1="17" y2="21"/>',
     };
 
-    const app = () => window.go?.main?.App;
+    const app = () => window.JabWails?.app;
 
     let preference = "system";
     let resolved = "light";
@@ -102,11 +102,11 @@
 
         try {
             const [r, g, b] = NATIVE_BG[next];
-            if (window.runtime?.WindowSetBackgroundColour) {
-                window.runtime.WindowSetBackgroundColour(r, g, b, 1);
+            if (window.JabWails?.setWindowBackground) {
+                window.JabWails.setWindowBackground(r, g, b, 1);
             }
         } catch {
-            /* 浏览器调试环境没有 runtime，忽略 */
+            /* 浏览器调试环境没有桥接，忽略 */
         }
 
         let meta = document.querySelector('meta[name="color-scheme"]');

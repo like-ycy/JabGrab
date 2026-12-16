@@ -2,7 +2,7 @@
 #
 # 把 xwang-ui 的 tokens.css 同步到前端目录。
 #
-# JabGrab 没有构建步骤（wails.json 里 frontend:build 是空串），所以 token 只能以
+# JabGrab 没有构建步骤（前端是原生 JS，不经过打包器），所以 token 只能以
 # 「生成物入库」的方式派生：本脚本按 tag 从 xwang-ui 取源文件，原样写入
 # go/frontend/dist/tokens.css，供 index.html 在 style.css 之前直接 <link>。
 #

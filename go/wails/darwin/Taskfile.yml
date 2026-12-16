@@ -1,0 +1,50 @@
+version: '3'
+
+includes:
+  common: ../Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the macOS binary
+    deps:
+      - task: common:generate:icons
+    cmds:
+      - wails3 tool prepare-macos-output --dir "{{.BIN_DIR}}"
+      - go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -X jabgrab/internal/version.Version={{.APP_VERSION}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}" .
+    env:
+      GOOS: darwin
+      GOARCH: '{{.ARCH | default ARCH}}'
+      CGO_ENABLED: "1"
+      CGO_CFLAGS: "-mmacosx-version-min=12.0"
+      CGO_LDFLAGS: "-mmacosx-version-min=12.0"
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+
+  package:
+    summary: Builds the macOS binary and wraps it into JabGrab.app
+    deps:
+      - task: build
+    cmds:
+      - rm -rf -- "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app/Contents/MacOS"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app/Contents/Resources/"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app/Contents/MacOS/"
+      - cp wails/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app/Contents/"
+      - xattr -cr "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app"
+      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app"
+      - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_BUNDLE}}.app"
+
+  run:
+    summary: Runs the current binary inside a development app bundle
+    cmds:
+      - test -n "{{.BIN_DIR}}" && test -n "{{.APP_BUNDLE}}"
+      - rm -rf -- "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/MacOS"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/Resources/"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/MacOS/"
+      - cp wails/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/"
+      - xattr -cr "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app"
+      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app"
+      - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app"
+      - '"{{.BIN_DIR}}/{{.APP_BUNDLE}}.dev.app/Contents/MacOS/{{.APP_NAME}}"'

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 生成组件包（scraper / dlre）并写入 dist/release/。
 #
-# 由 tools/build.sh 在 PyInstaller 与 wails build 之后调用：
+# 由 tools/build.sh 在 PyInstaller 与 Wails 构建之后调用：
 #   tools/component.sh -v 0.8.3
 #
 # 为什么打包与命名交给 cmd/manifestgen -pack，而不是在这里拼 zip 命令：

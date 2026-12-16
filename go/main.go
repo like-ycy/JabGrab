@@ -3,12 +3,12 @@ package main
 import (
 	"embed"
 	"fmt"
+	"io/fs"
+	"log"
+	"log/slog"
 	"os"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"jabgrab/internal/updatecore"
 	"jabgrab/internal/version"
@@ -32,28 +32,41 @@ func main() {
 
 	app := NewApp()
 
+	assetsFS, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
+		log.Fatalf("加载前端资源失败: %v", err)
+	}
+
+	desktop := application.New(application.Options{
+		Name:        "JabGrab",
+		Description: "m3u8 抓取与下载",
+		Services: []application.Service{
+			application.NewService(app),
+			application.NewService(app.Updates),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assetsFS),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		// v3 默认丢弃生产日志；保留降级路径的 warning，便于排查配置读取等问题。
+		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	})
+
 	// BackgroundColour 是 WebView 加载前的占位底色（亮色背景 token）；
 	// 亮/暗切换本身由前端 CSS 负责，切主题时会同步原生窗口底色。
-	err := wails.Run(&options.App{
+	desktop.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "JabGrab",
 		Width:            1000,
 		Height:           720,
 		MinWidth:         900,
 		MinHeight:        600,
-		BackgroundColour: &options.RGBA{R: 247, G: 248, B: 250, A: 1},
-		AssetServer:      &assetserver.Options{Assets: assets},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind:             []any{app, app.Updates},
-		Mac: &mac.Options{
-			TitleBar: mac.TitleBarDefault(),
-			About: &mac.AboutInfo{
-				Title:   "JabGrab " + version.Version,
-				Message: "m3u8 抓取与下载",
-			},
-		},
+		URL:              "/",
+		BackgroundColour: application.NewRGB(247, 248, 250),
 	})
-	if err != nil {
-		println("启动失败:", err.Error())
+
+	if err := desktop.Run(); err != nil {
+		log.Printf("启动失败: %v", err)
 	}
 }

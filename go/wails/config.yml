@@ -1,0 +1,46 @@
+version: '3'
+
+# This file contains the configuration for this project.
+# info.version is refreshed by tools/build.sh / build.ps1 to match the released version.
+# The platform plist / Windows resource files are generated from these values;
+# keep them in sync when changing product metadata.
+#
+# Located under wails/ instead of build/ because grabber's .gitignore ignores
+# go/build/* (except appicon.png) and those rules must not be modified.
+
+info:
+  companyName: "JabGrab"
+  productName: "JabGrab"
+  productIdentifier: "com.wails.jabgrab"
+  description: "m3u8 抓取与下载"
+  copyright: ""
+  comments: ""
+  version: "0.10.0"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - build/bin
+      - frontend/wailsjs
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+      - "*.js"
+      - "*.html"
+      - "*.css"
+      - "*.svg"
+    git_ignore: true
+  executes:
+    - cmd: wails3 task build
+      type: blocking
+    - cmd: wails3 task run
+      type: primary
+      exit_policy: shutdown

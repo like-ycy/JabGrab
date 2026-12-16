@@ -1,0 +1,42 @@
+version: '3'
+
+includes:
+  common: ../Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the portable Windows executable
+    deps:
+      - task: common:generate:icons
+    cmds:
+      - mkdir -p "{{.BIN_DIR}}"
+      - task: generate:syso
+        vars:
+          ARCH: '{{.ARCH | default "amd64"}}'
+      - go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X jabgrab/internal/version.Version={{.APP_VERSION}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe" .
+      - cmd: powershell -NoProfile -Command "Remove-Item -ErrorAction SilentlyContinue wails_windows_*.syso"
+        platforms: [windows]
+      - cmd: rm -f wails_windows_*.syso
+        platforms: [linux, darwin]
+    env:
+      GOOS: windows
+      GOARCH: '{{.ARCH | default "amd64"}}'
+      CGO_ENABLED: "0"
+
+  package:
+    summary: Produces the portable Windows executable (no installer)
+    deps:
+      - task: build
+    cmds:
+      - echo "便携版产物：{{.BIN_DIR}}/{{.APP_NAME}}.exe"
+
+  generate:syso:
+    summary: Generates the Windows resource file from wails/windows assets
+    dir: wails
+    cmds:
+      - wails3 generate syso -arch {{.ARCH | default "amd64"}} -icon ../build/windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_{{.ARCH | default "amd64"}}.syso
+
+  run:
+    summary: Runs the Windows executable
+    cmds:
+      - '"{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
