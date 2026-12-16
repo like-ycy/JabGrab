@@ -48,7 +48,7 @@ jobs:
             dlre: osx-x64
           - goos: windows
             goarch: amd64
-            runner: windows-2022
+            runner: windows-latest
             dlre: win-x64
 
     steps:

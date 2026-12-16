@@ -1,6 +1,6 @@
 module jabgrab
 
-go 1.27
+go 1.27.0
 
 require (
 	github.com/wailsapp/wails/v3 v3.1.0
