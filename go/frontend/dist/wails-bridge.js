@@ -1,15 +1,12 @@
-/* Wails v3 运行时桥接。前端是原生 JS，没有打包步骤，也没有生成 bindings：
+/* Wails v3 运行时封装。前端是原生 JS，没有打包步骤，也没有生成 bindings：
    - 通过内置的 /wails/runtime.js（ES module）拿到 window.wails；
-   - JabWails.app / JabWails.events 用 Call.ByName 调后端服务、订阅事件并解包 event.data；
-   - 共享 update-center.js 仍按 v2 全局调用，这里只把它用到的
-     window.go.updatecore.Service 与 window.runtime.BrowserOpenURL / WindowShow
-     映射到 v3，共享文件保持一字不改。 */
+   - JabWails.app / JabWails.events 用 Call.ByName 调后端服务、订阅事件并解包 event.data。
+   共享 update-center.js 自己直接使用 Wails v3 运行时，不再需要这里的兼容全局。 */
 (function () {
     "use strict";
 
     // 名称与 `wails3 generate bindings -names` 的产物一致。
     const APP_SERVICE = "main.App";
-    const UPDATES_SERVICE = "jabgrab/internal/updatecore.Service";
 
     const runtimeReady = import("/wails/runtime.js").then((runtime) => {
         if (runtime) window.wails = runtime;
@@ -37,7 +34,6 @@
     }
 
     const app = serviceProxy(APP_SERVICE);
-    const updates = serviceProxy(UPDATES_SERVICE);
 
     const events = {
         on(name, callback) {
@@ -65,24 +61,6 @@
                 if (runtime && runtime.Window) runtime.Window.SetBackgroundColour(r, g, b, a);
             }).catch((err) => {
                 console.warn("设置窗口背景色失败：", err);
-            });
-        },
-    };
-
-    window.go = {
-        ...(window.go || {}),
-        updatecore: { ...(window.go?.updatecore || {}), Service: updates },
-    };
-    window.runtime = {
-        ...(window.runtime || {}),
-        BrowserOpenURL: (url) => {
-            runtimeReady.then((runtime) => runtime?.Browser?.OpenURL(url)).catch((err) => {
-                console.warn("打开外部链接失败：", err);
-            });
-        },
-        WindowShow: () => {
-            runtimeReady.then((runtime) => runtime?.Window?.Show()).catch((err) => {
-                console.warn("显示窗口失败：", err);
             });
         },
     };

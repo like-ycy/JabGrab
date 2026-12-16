@@ -1,6 +1,6 @@
 {
   "source": "media-dedupe",
-  "revision": "a431ab00ad7c8589047c5510f0fe8d141c62ad4ed523308fa034987e5cb97280",
+  "revision": "51feb4bdcb7939310eea4c2219c67ed2b02f10ce7ee95439887eda56d0a6ed46",
   "files": {
     "go/internal/updatecore/files.go": "28dc65b8d329e223c033d5092d8087ccf6139086c077b75ab5250b3d0ecd77c7",
     "go/internal/updatecore/legacy.go": "4ccb22366461346d1480f7de6f997d2815b6dee045248c8564b0757fd6c7dd2e",
@@ -10,9 +10,9 @@
     "go/internal/updatecore/platform_windows.go": "773438b89a54ebf80dae0a7498344111ccb2597177779c1f8ec5083da9fab020",
     "go/internal/updatecore/service.go": "c92bb1a73edc8252459946ae3b796e8537e2a37b07b16c6809dc8a2c2cc7e011",
     "go/internal/updatecore/transaction.go": "1e8af940a9742e660c546a3f90c2e9d6f9cd48a746148679a31ca09e692af4f8",
-    "tools/update-ui/update-center.js": "8ab3b7ed561de2739041b1dad46cef8045cb4fcb3e60bdbe0a0e5c84f5c1ea4b",
+    "tools/update-ui/update-center.js": "c27b083406dbbbacb6fc55989d61c179510cc0bd84bba2c46fa6d304eec7c3a8",
     "tools/verify-update-core.mjs": "5756950fe5c844f4bfd600da8bb1f6925c44c91aa9ee8ff0ee001863c3946c00",
     "tools/publish-updates.mjs": "4d5425bed51a090e1fb0d61a2cec2739a160e6d02940a2cff6172479e3f6d38d",
-    "go/frontend/dist/update-center.js": "8ab3b7ed561de2739041b1dad46cef8045cb4fcb3e60bdbe0a0e5c84f5c1ea4b"
+    "go/frontend/dist/update-center.js": "c27b083406dbbbacb6fc55989d61c179510cc0bd84bba2c46fa6d304eec7c3a8"
   }
 }
